@@ -135,3 +135,17 @@ html[data-theme=dark] :is(.cinematic-inner-hero,.palace-inner-hero,.surface,.ver
   @keyframes poster-arrive {from{opacity:.55;transform:perspective(1100px) rotateX(3deg) translateY(15px)}}
   @keyframes print-arrive {from{opacity:.4;transform:translateY(12px)}}
 }
+
+html .site-header .header-actions>.menu-toggle {display:inline-grid;place-items:center}
+.trust-dropdown {position:absolute;z-index:50;top:100%;right:0;background:var(--header);color:var(--text);width:min(22rem,100%);max-height:calc(100dvh - 5rem);overflow:auto;padding:.65rem;border:1px solid var(--line);box-shadow:0 .7rem 2rem #24151e35}
+.trust-dropdown a {display:block;padding:.65rem .9rem;color:inherit;text-decoration:none;border-radius:.45rem}
+.trust-dropdown a:focus-visible,.trust-dropdown a:hover {outline:2px solid var(--gold);outline-offset:-2px}
+.trust-dropdown .menu-donate {background:#722744;color:white;font-weight:bold}
+.donation-demo {scroll-margin-top:6rem;border:1px solid var(--line);background:var(--panel);border-radius:1rem;padding:clamp(1rem,3vw,2rem);margin-block:2rem}
+.donation-demo form label {display:grid;gap:.35rem;font-weight:600}
+.donation-demo input,.demo-presets button {font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:.55rem;padding:.65rem}
+.donation-demo input {width:100%;max-width:18rem;box-sizing:border-box}
+.demo-presets {display:flex;gap:.5rem;flex-wrap:wrap;margin-block:1rem}
+.demo-presets button[aria-pressed=true] {border:2px solid var(--rose)}
+.demo-sample {border:1px dashed var(--rose);padding:1rem}
+@media print {body:has(.demo-sample) * {visibility:hidden} body:has(.demo-sample) .demo-sample,body:has(.demo-sample) .demo-sample * {visibility:visible} body:has(.demo-sample) .demo-sample {position:absolute;inset:1cm 1cm auto}}

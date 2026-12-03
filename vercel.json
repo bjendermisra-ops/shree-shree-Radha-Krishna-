@@ -54,6 +54,60 @@
           "value": "SAMEORIGIN"
         }
       ]
+    },
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "base-uri 'self'; object-src 'none'; frame-ancestors 'self' https://responsivetesttool.com https://www.responsivetesttool.com; form-action 'self'"
+        }
+      ]
+    },
+    {
+      "source": "/:lang(hi|mr)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "base-uri 'self'; object-src 'none'; frame-ancestors 'self' https://responsivetesttool.com https://www.responsivetesttool.com; form-action 'self'"
+        }
+      ]
+    },
+    {
+      "source": "/:page(aarti|about|blog|community|contact|damodar-ashtakam|donate|donation-policy|ekadashi|features|festivals|gallery|grievance|learning|payment-security|privacy|privacy-policy|refund-and-cancellation|seva|shipping-and-delivery|sunday-feast|temple|terms|terms-and-conditions|visit)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "base-uri 'self'; object-src 'none'; frame-ancestors 'self' https://responsivetesttool.com https://www.responsivetesttool.com; form-action 'self'"
+        }
+      ]
+    },
+    {
+      "source": "/:lang(hi|mr)/:page(aarti|about|blog|community|contact|damodar-ashtakam|donate|donation-policy|ekadashi|features|festivals|gallery|grievance|learning|payment-security|privacy|privacy-policy|refund-and-cancellation|seva|shipping-and-delivery|sunday-feast|temple|terms|terms-and-conditions|visit)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "base-uri 'self'; object-src 'none'; frame-ancestors 'self' https://responsivetesttool.com https://www.responsivetesttool.com; form-action 'self'"
+        }
+      ]
+    },
+    {
+      "source": "/blog/:article",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "base-uri 'self'; object-src 'none'; frame-ancestors 'self' https://responsivetesttool.com https://www.responsivetesttool.com; form-action 'self'"
+        }
+      ]
+    },
+    {
+      "source": "/:lang(hi|mr)/blog/:article",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "base-uri 'self'; object-src 'none'; frame-ancestors 'self' https://responsivetesttool.com https://www.responsivetesttool.com; form-action 'self'"
+        }
+      ]
     }
   ]
 }
