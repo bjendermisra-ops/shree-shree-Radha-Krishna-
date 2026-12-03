@@ -34,10 +34,10 @@ export default async function handler(req,res) {
   }
 }
 
-/* Protected preview only. Razorpay is the durable source of test orders and
+/* Explicit test-mode opt-in on approved website or protected preview. Razorpay stores test orders and
    captured payment state. No real collection or tax receipt is enabled. */
 function providerSettings(env=process.env){
-  return env.VERCEL_ENV==='preview' && env.DONATION_MODE==='test' &&
+  return (env.VERCEL_ENV==='preview'||(env.VERCEL_ENV==='production'&&env.DONATION_PUBLIC_TEST==='true')) && env.DONATION_MODE==='test' &&
     env.DONATION_TEST_PROVIDER_ONLY==='true' &&
     env.RAZORPAY_TEST_KEY_ID?.startsWith('rzp_test_') && env.RAZORPAY_TEST_KEY_SECRET ? env : null;
 }
@@ -55,8 +55,9 @@ async function providerOnly(req,res,env){
   if(req.method!=='POST') return res.status(405).end();
   let origin;
   try{origin=new URL(req.headers.origin||'');}catch{return res.status(403).end();}
+  const approved=env.VERCEL_ENV==='production'?origin.hostname==='www.srisriradhakrishnachandra.online':origin.hostname.endsWith('.vercel.app');
   if(origin.protocol!=='https:' || origin.host!==req.headers.host ||
-     !origin.hostname.endsWith('.vercel.app') || !/^application\/json\b/.test(req.headers['content-type']||''))
+     !approved || !/^application\/json\b/.test(req.headers['content-type']||''))
     return res.status(403).end();
   try {
     const input=req.body||{};
