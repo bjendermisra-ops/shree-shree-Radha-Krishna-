@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useRef,useState} from 'react';
 import {languageIndex,type Lang} from './content';
 import {localizedUrl} from './seo-locales';
 
@@ -10,11 +10,12 @@ const copy = {
 export function DonationDemo({lang}:{lang:Lang}){
  const t=copy[lang],i=languageIndex[lang];
  const [amount,setAmount]=useState('101'),[sample,setSample]=useState<number|null>(null);
+ const amountInput=useRef<HTMLInputElement>(null);
  const money=(value:number)=>new Intl.NumberFormat(lang+'-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(value);
  return <section className="donation-demo" id="demo"><h2>{t[0]}</h2><p>{t[1]}</p>
- {sample===null?<form onSubmit={e=>{e.preventDefault();const n=Number(amount);if(Number.isFinite(n)&&n>=1&&n<=100000)setSample(n);}}>
- <div className="demo-presets">{[101,501,1001].map(n=><button type="button" key={n} aria-pressed={Number(amount)===n} onClick={()=>setAmount(String(n))}>₹{n}</button>)}</div>
- <label>{t[2]}<input required type="number" min="1" max="100000" step=".01" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
+ {sample===null?<form onSubmit={e=>{e.preventDefault();const n=Number(new FormData(e.currentTarget).get('amount'));if(Number.isFinite(n)&&n>=1&&n<=100000){setAmount(String(n));setSample(n);}}}>
+ <div className="demo-presets">{[101,501,1001].map(n=><button type="button" key={n} aria-pressed={Number(amount)===n} onClick={()=>{if(amountInput.current)amountInput.current.value=String(n);setAmount(String(n));}}>₹{n}</button>)}</div>
+ <label>{t[2]}<input ref={amountInput} name="amount" required type="number" min="1" max="100000" step=".01" defaultValue={sample===null?amount:undefined} onChange={e=>setAmount(e.target.value)}/></label>
  <p>{t[12]} <strong>{money(0)}</strong></p>
  <button className="button" type="submit">{t[3]}</button></form>:
  <div><div className="demo-sample" role="status"><h3>{t[4]}</h3><strong>LOK CHARITABLE TRUST</strong><p>Shree Shree Radha Krishna Chandra Mandir</p>
