@@ -521,15 +521,15 @@
 
             if (response.ok && data.success) {
                 diagConsole.classList.add('diag-success');
-                diagStatusHead.innerHTML = `<i class="fas fa-check-circle text-success me-1"></i> SUCCESS (डिलीवर हो गया)`;
-                diagMessage.innerHTML = `सफलतापूर्वक भेजा गया! <br><small style="color:#A7F3D0;">लिंक: ${data.targetLink} | मोड: ${data.isLoud ? '🚨 SUPER LOUD' : 'सामान्य'}</small>`;
-                diagReason.innerText = `Topic: "${data.targetTopic}" के सब्सक्राइबर्स तक पहुंच गया है।`;
+                diagStatusHead.innerHTML = `<i class="fas fa-check-circle text-success me-1"></i> FCM ने अनुरोध स्वीकार किया`;
+                diagMessage.textContent = `लिंक: ${data.targetLink} | मोड: ${data.isLoud ? '🚨 SUPER LOUD' : 'सामान्य'}`;
+                diagReason.innerText = `Topic: "${data.targetTopic}" के लिए अनुरोध स्वीकार हुआ।`;
 
                 saveToHistory({ title, link: data.targetLink, status: 'Success', time: new Date().toLocaleTimeString() });
             } else {
                 diagConsole.classList.add('diag-error');
                 diagStatusHead.innerHTML = `<i class="fas fa-times-circle text-danger me-1"></i> FAILED`;
-                diagMessage.innerHTML = `कारण: <b>${data.reason || "त्रुटि"}</b>`;
+                diagMessage.textContent = `कारण: ${data.reason || "त्रुटि"}`;
                 diagReason.innerText = data.details || "कोई विवरण उपलब्ध नहीं।";
 
                 saveToHistory({ title, link: actionUrl, status: 'Failed', time: new Date().toLocaleTimeString() });
@@ -564,17 +564,12 @@
             return;
         }
 
-        body.innerHTML = history.map(h => `
-            <tr>
-                <td>
-                    <div class="fw-bold text-white text-truncate" style="max-width: 170px;">${h.title}</div>
-                    <small style="color: ${h.status === 'Success' ? '#34D399' : '#F87171'}; font-weight: 700;">
-                        ${h.status} • <span class="text-muted">${h.link}</span>
-                    </small>
-                </td>
-                <td class="text-end text-muted font-monospace" style="font-size: 0.72rem;">${h.time}</td>
-            </tr>
-        `).join('');
+        body.replaceChildren();
+        for (const entry of history) {
+            const row = body.insertRow();
+            row.insertCell().textContent = [entry.title, entry.status, entry.link].join(' · ');
+            row.insertCell().textContent = entry.time;
+        }
     }
 
     function clearHistory() {

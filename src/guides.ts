@@ -146,8 +146,8 @@ export const guides:Guide[]=[
     ],
     "sources": [
       [
-        "ISKCON: Meditation",
-        "https://iskcon.org/meditation/"
+        "The Nectar of Devotion · Chapter Nine",
+        "https://vedabase.io/en/library/nod/9/"
       ]
     ],
     "en": {
@@ -266,8 +266,8 @@ export const guides:Guide[]=[
     ],
     "sources": [
       [
-        "ISKCON: Kirtan",
-        "https://iskcon.org/kirtan/"
+        "Bhaktivedanta Manor · Morning programme",
+        "https://www.krishnatemple.com/event/maha-morning-programme-05/"
       ]
     ],
     "en": {
