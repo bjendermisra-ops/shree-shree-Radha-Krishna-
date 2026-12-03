@@ -71,16 +71,20 @@ async function providerOnly(req,res,env){
       return orders[0];
     }
     if(!['create','status','verify'].includes(input.action))throw new RequestError(400,'Invalid action');
+    const allowedPurposes=['General Seva','Deity Worship','Prasadam Seva','Temple Maintenance','Spiritual Education'];
     let order=await find();
     if(input.action==='create'){
       if(!Number.isSafeInteger(input.amount)||input.amount<100||input.amount>10000000||
          input.currency!=='INR'||input.domestic!==true||input.consent!==true)
         throw new RequestError(400,'Invalid amount or consent');
+      const purpose=input.purpose??'General Seva';
+      if(!allowedPurposes.includes(purpose))throw new RequestError(400,'Invalid seva');
       if(!order){
-        try{order=await gateway.orders.create({amount:input.amount,currency:'INR',receipt,notes:{purpose:'Temple test donation'}});}
+        try{order=await gateway.orders.create({amount:input.amount,currency:'INR',receipt,notes:{purpose}});}
         catch(error){order=await find();if(!order)throw error;}
       }
       if(Number(order.amount)!==input.amount)throw new RequestError(409,'Amount differs from existing attempt');
+      if(allowedPurposes.includes(order.notes?.purpose)&&order.notes.purpose!==purpose)throw new RequestError(409,'Seva differs from existing attempt');
     }
     if(!order){
       if(input.action==='status')return res.json({state:'ready'});
@@ -89,6 +93,7 @@ async function providerOnly(req,res,env){
     if(order.receipt!==receipt||order.currency!=='INR'||!/^order_[A-Za-z0-9]+$/.test(order.id)||
        !Number.isSafeInteger(Number(order.amount))||Number(order.amount)<100||Number(order.amount)>10000000)
       throw new RequestError(400,'Invalid provider order');
+    const purpose=allowedPurposes.includes(order.notes?.purpose)?order.notes.purpose:'General Seva';
     function validate(payment){
       if(payment.order_id!==order.id||Number(payment.amount)!==Number(order.amount)||
          payment.currency!=='INR'||!/^pay_[A-Za-z0-9]+$/.test(payment.id))
@@ -107,10 +112,10 @@ async function providerOnly(req,res,env){
       payment=(list.items||[]).find(p=>p.status==='captured');
       if(payment)validate(payment);
       else if(list.items?.length && list.items.every(p=>p.status==='failed'))
-        return res.json({state:'failed',orderId:order.id,amount:Number(order.amount),key:env.RAZORPAY_TEST_KEY_ID});
+        return res.json({state:'failed',purpose,orderId:order.id,amount:Number(order.amount),key:env.RAZORPAY_TEST_KEY_ID});
     }
-    if(payment?.status==='captured')return res.json({state:'confirmed',reference:payment.id,acknowledgement:'TEST-'+order.id,amount:Number(order.amount),currency:'INR'});
-    return res.json({state:payment?.status==='failed'?'failed':'pending',orderId:order.id,amount:Number(order.amount),currency:'INR',key:env.RAZORPAY_TEST_KEY_ID});
+    if(payment?.status==='captured')return res.json({state:'confirmed',purpose,orderId:order.id,reference:payment.id,acknowledgement:'TEST-'+order.id,amount:Number(order.amount),currency:'INR',paymentMethod:payment.method,paidAt:payment.created_at});
+    return res.json({state:payment?.status==='failed'?'failed':'pending',purpose,orderId:order.id,amount:Number(order.amount),currency:'INR',key:env.RAZORPAY_TEST_KEY_ID});
   }catch(error){
     return res.status(error instanceof RequestError?error.status:503).json({state:'unverified'});
   }
