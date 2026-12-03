@@ -42,7 +42,16 @@ function providerSettings(env=process.env){
     env.RAZORPAY_TEST_KEY_ID?.startsWith('rzp_test_') && env.RAZORPAY_TEST_KEY_SECRET ? env : null;
 }
 async function providerOnly(req,res,env){
-  if(req.method==='GET') return res.json({mode:'test'});
+  if(req.method==='GET'){
+    if(req.query?.check==='provider'){
+      try{
+        const gateway=new Razorpay({key_id:env.RAZORPAY_TEST_KEY_ID,key_secret:env.RAZORPAY_TEST_KEY_SECRET});
+        await gateway.orders.all({count:1});
+        return res.json({mode:'test',provider:'connected'});
+      }catch{return res.status(503).json({mode:'test',provider:'unavailable'});}
+    }
+    return res.json({mode:'test'});
+  }
   if(req.method!=='POST') return res.status(405).end();
   let origin;
   try{origin=new URL(req.headers.origin||'');}catch{return res.status(403).end();}
