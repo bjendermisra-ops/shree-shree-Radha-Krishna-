@@ -100,7 +100,7 @@ async function providerOnly(req,res,env){
         throw new RequestError(400,'Payment mismatch');
       return payment;
     }
-    let payment;
+    let payment, canRetry=false;
     if(input.action==='verify'){
       if(input.orderId!==order.id||!/^pay_[A-Za-z0-9]+$/.test(input.paymentId||'')||
          !verifyHmac(order.id+'|'+input.paymentId,input.signature,env.RAZORPAY_TEST_KEY_SECRET))
@@ -109,13 +109,14 @@ async function providerOnly(req,res,env){
       if(payment.id!==input.paymentId)throw new RequestError(400,'Payment reference mismatch');
     }else{
       const list=await gateway.orders.fetchPayments(order.id);
+      canRetry=Array.isArray(list.items)&&list.items.every(p=>p.status==='failed');
       payment=(list.items||[]).find(p=>p.status==='captured');
       if(payment)validate(payment);
       else if(list.items?.length && list.items.every(p=>p.status==='failed'))
-        return res.json({state:'failed',purpose,orderId:order.id,amount:Number(order.amount),key:env.RAZORPAY_TEST_KEY_ID});
+        return res.json({state:'failed',purpose,canRetry:true,orderId:order.id,amount:Number(order.amount),key:env.RAZORPAY_TEST_KEY_ID});
     }
     if(payment?.status==='captured')return res.json({state:'confirmed',purpose,orderId:order.id,reference:payment.id,acknowledgement:'TEST-'+order.id,amount:Number(order.amount),currency:'INR',paymentMethod:payment.method,paidAt:payment.created_at});
-    return res.json({state:payment?.status==='failed'?'failed':'pending',purpose,orderId:order.id,amount:Number(order.amount),currency:'INR',key:env.RAZORPAY_TEST_KEY_ID});
+    return res.json({state:payment?.status==='failed'?'failed':'pending',purpose,canRetry:canRetry||payment?.status==='failed',orderId:order.id,amount:Number(order.amount),currency:'INR',key:env.RAZORPAY_TEST_KEY_ID});
   }catch(error){
     return res.status(error instanceof RequestError?error.status:503).json({state:'unverified'});
   }
