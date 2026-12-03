@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Heart,Flower2,BookOpen,HandHeart,Landmark,ShieldCheck,CheckCircle2,AlertCircle,Clock,Download,ArrowRight,RefreshCw,LockKeyhole} from 'lucide-react';
 
-type Result={state:string;orderId?:string;reference?:string;acknowledgement?:string;key?:string;amount?:number;purpose?:string;paymentMethod?:string;paidAt?:number};
+type Result={state:string;orderId?:string;reference?:string;acknowledgement?:string;key?:string;amount?:number;purpose?:string;paymentMethod?:string;paidAt?:number;canRetry?:boolean};
 type Checkout={open():void;on(event:string,fn:()=>void):void};
 type CheckoutWindow=Window & {Razorpay?:new(options:Record<string,unknown>)=>Checkout};
 const storageKey='temple-test-attempt';
@@ -62,7 +62,7 @@ export function TestCheckout(){
     const token=sessionStorage.getItem(storageKey);
     if(token){const next=await post({action:'status',token});if(live)apply(next);}
     else showRoute('ready');
-   }catch{if(live)setMessage('Could not restore payment status. Check the existing attempt before retrying.');}
+   }catch{if(live){setState({state:'network interrupted'});showRoute('network interrupted');setMessage('Could not restore payment status. Check the existing attempt before retrying.');}}
    finally{if(live)setLoading(false);}
   })();
   return()=>{live=false;};
@@ -87,12 +87,12 @@ export function TestCheckout(){
    const token=attempt();
    const order=await post({action:'create',amount:paise,currency:'INR',domestic:true,consent:true,token,purpose});
    apply(order);
-   if(!order.orderId||order.state==='confirmed'){finish();return;}
+   if(!order.orderId||order.state==='confirmed'||order.canRetry===false){finish();return;}
    if(!order.key?.startsWith('rzp_test_'))throw new Error('Test checkout key unavailable');
    await loadCheckout();
    const Provider=(window as CheckoutWindow).Razorpay!;
    const checkout=new Provider({key:order.key,order_id:order.orderId,amount:order.amount,currency:'INR',name:'LOK CHARITABLE TRUST',description:purpose+' · TEST',theme:{color:'#98401d'},retry:{enabled:false},
-    modal:{ondismiss:()=>{if(verifying.current)return;setState(current=>current.state==='confirmed'||current.state==='failed'?current:{...current,state:'cancelled'});showRoute('cancelled');finish();}},
+    modal:{ondismiss:()=>{if(verifying.current)return;setState(current=>{if(current.state==='confirmed'||current.state==='failed')return current;showRoute('cancelled');return {...current,state:'cancelled'};});finish();}},
     handler:async(r:{razorpay_payment_id:string;razorpay_order_id:string;razorpay_signature:string})=>{
      verifying.current=true;setBusy(true);setState(s=>({...s,state:'verifying'}));showRoute('verifying');
      try{apply(await post({action:'verify',token,paymentId:r.razorpay_payment_id,orderId:r.razorpay_order_id,signature:r.razorpay_signature}));}
@@ -113,7 +113,7 @@ export function TestCheckout(){
  const dateText=state.paidAt?new Date(state.paidAt*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'Not available';
  const isSuccess=state.state==='confirmed'&&Boolean(state.reference)&&state.amount!==undefined;
  const isProblem=['failed','cancelled','pending','network interrupted','verifying'].includes(state.state);
- const retryable=['failed','cancelled'].includes(state.state)&&Boolean(state.orderId);
+ const retryable=Boolean(state.orderId)&&(['failed','cancelled'].includes(state.state)||state.state==='pending'&&state.canRetry===true);
  const total=Number.isFinite(Number(amount))?money(Math.round(Number(amount)*100)):money(0);
  if(!enabled)return <section className="dn-shell" id="checkout"><style>{css}</style><div className="dn-head"><div className="dn-kicker"><Heart size={16}/> TEMPLE SEVA</div><h2>Offer your seva</h2><p>LOK CHARITABLE TRUST</p></div><div className="dn-body"><h3>{loading?'Checking donation availability…':'Online donations are not active'}</h3><p>No payment is due. The Razorpay test checkout is available only on the configured test deployment.</p><a href="/contact">Contact the temple for donation enquiries</a></div></section>;
  return <section className="dn-shell" id="checkout" aria-label="Temple donation test checkout" lang="en"><style>{css}</style>
