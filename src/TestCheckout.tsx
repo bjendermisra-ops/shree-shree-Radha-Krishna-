@@ -30,7 +30,7 @@ export function TestCheckout(){
    }
   }).catch(()=>setState({state:'network interrupted'}));
  },[]);
- if(!enabled)return null;
+ if(!enabled)return <section className="donation-demo" id="checkout"><h2>Online donation · Razorpay</h2><p>Real donations are not enabled. The Razorpay test checkout is available only on the configured test deployment. No payment is due.</p><a href="/contact">Contact the temple for donation enquiries</a></section>;
  async function check(){
   try{setState(await post({action:'status',token:attempt()}));}catch{setState({state:'network interrupted'});}
  }
@@ -57,11 +57,11 @@ export function TestCheckout(){
    checkout.open();
   }catch{busy.current=false;setState({state:'network interrupted'});}
  }
- return <section aria-label="Razorpay test mode" lang="en"><h2>Test checkout</h2><p>Simulation in INR. Use Razorpay test instruments only.</p>
+ return <section className="donation-demo" id="checkout" aria-label="Razorpay test mode" lang="en"><h2>Donate with Razorpay · Test mode</h2><p>LOK CHARITABLE TRUST · No real money will be collected. Use Razorpay test instruments only.</p>
  <form onSubmit={e=>{e.preventDefault();void start();}}>
- <label>Test amount in INR <input type="number" min="1" max="100000" step=".01" value={amount} onChange={e=>setAmount(e.target.value)} required/></label>
+ <div className="demo-presets">{[101,501,1001,2501].map(n=><button type="button" key={n} aria-pressed={Number(amount)===n} disabled={busy.current} onClick={()=>setAmount(String(n))}>₹{n}</button>)}</div><label>Test amount in INR <input type="number" min="1" max="100000" step=".01" value={amount} onChange={e=>setAmount(e.target.value)} required/></label>
  <label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)} required/> I am testing a domestic contribution and accept the donation terms.</label>
- <button disabled={!consent||busy.current||state.state==='confirmed'}>Open test checkout · INR {amount}</button></form>
+ <button className="button" disabled={!consent||busy.current||state.state==='confirmed'}>Pay with Razorpay (test) · INR {amount}</button></form>
  <p role="status">{state.state}{state.reference?' · '+state.reference:''} {state.acknowledgement}</p>
  <button type="button" onClick={check}>Check existing attempt</button></section>;
 }

@@ -1,4 +1,3 @@
-import {DonationDemo} from './DonationDemo';
 import {TestCheckout} from './TestCheckout';
 import {languageIndex, type Lang} from './content';
 import {policies} from './policies';
@@ -18,5 +17,5 @@ export function TrustPage({path,lang}:{path:string;lang:Lang}){
  return <article className="wrap reading-width surface legal trust-page" id="donation-policies"><h1>{p.title[i]}</h1>
  {p.paragraphs.map((t,n)=><p key={n}>{t[i]}</p>)}
  {path==='/privacy-policy'&&<p><a href="https://razorpay.com/privacy-policy/">Razorpay · {p.title[i]}</a></p>}
- {path==='/donate'&&<><DonationDemo lang={lang}/><TestCheckout/></>}<TrustContact lang={lang}/><p><small>{['Effective and last updated','लागू और अंतिम संशोधन','लागू व अंतिम सुधारणा'][i]} · 03/12/2026</small></p><TrustLinks lang={lang}/></article>;
+ {path==='/donate'&&<TestCheckout/>}<TrustContact lang={lang}/><p><small>{['Effective and last updated','लागू और अंतिम संशोधन','लागू व अंतिम सुधारणा'][i]} · 03/12/2026</small></p><TrustLinks lang={lang}/></article>;
 }
