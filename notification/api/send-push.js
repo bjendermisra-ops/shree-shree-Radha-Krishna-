@@ -4,34 +4,7 @@ const crypto = require('crypto');
 const PROJECT_ID = "radha-krishna-chandra";
 const CLIENT_EMAIL = "firebase-adminsdk-fbsvc@radha-krishna-chandra.iam.gserviceaccount.com";
 
-const PRIVATE_KEY = `-----BEGIN PRIVATE KEY-----
-MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDSEGaufyvrNXMz
-ZDCkqzStfkDLjBd1UI7iNBxvYDybk/2WioQ4PZ0gMZnnnRGbn8JUkuQOlPrF86gr
-+uf7zdz5DdiAX0zYtdjiGB3/HqOWE+7/18zEKtFsNrRkiVArHgaK38ZY/piTT4JX
-h9syq5gLz+ZxotRbzfrI9VzjpoYlb72K0BKlTOLoipj2ikBWmvji0h0WE9q1mm5M
-HE4L22aqi7vE5Kz7jOENoJSXG/jLq8DjwAxFqfcmpZF5M6eO8Jlg5Mjpduz7EtpQ
-WY1lCqWG28gWuQag1SB7MYoZt1tkclElDeo2/qxES2Ap1qm+RhwHwcUFM3wcqcA+
-1wMHNh3LAgMBAAECggEABqY7QdnHr53VBDLvMT80HyvIbEkGcxG2PCXPIp1mvbv9
-AndnAQq+Pwci6oh3xrfTZG7z5hxEJeD1GVNLZZaaII4WJNYfbhqvf1SpGmrDXdxK
-q/GOS0VZtLW0lxwbnAnKxjmYIzgH513Ub+Xeg+eXnAQcNMulMjS+c/8ETjZ2t5eX
-tcb5m9XXEKX9UeUDHE7mmf5HYGHE9QZ4f4f/icw1zhWpT5e7/6p9BBP+a70Qoq2n
-fI4QHcQKv08shYCd2IHCowiLVjiT14J8D61NUG+6uZlhcmH4rahCnxOjfKoDg1Q5
-FKfEpbvRiEge9RFLP9HJUZABfRss+M53iBgOWGYa0QKBgQDvBVBw1WmoNI82eyzD
-5t1CUBC7QtUdEVjsYfVK5BSeKZN4G9GwRxFdrzYgcClHd3UkaCoUDeB9zHQVjZEt
-9G+eO0M73oWOVyWwSmMed0pvpIRad5GQqZYDotzh5F4j1ZROTsneLdN4xcfKQ+aQ
-1G8i/eS4q2tZljnD7gRFx3R02wKBgQDg/H+F0qumAOrKdqKHkKBqghxYrGqxNAeR
-F8/hjZ19/loDNm1OmGjrJIncJwLvjkztSTsvdkVuU3pAS4B/BJ4WItUGr4L6TYD+
-EmGr++AHUhHyTzLuBXILN++kxwajbpFzVYNgkRoD6O4tKtPcTvbbAiwktYME+ObH
-/DgvJ+JV0QKBgQCkVdAHtANv3as1dxzBGEK57BiE15902896vqMKuaQfVlCI/P9/
-pm0fL28UgGkxNMW6oU+E+EGH3IFXrDzMDsqLTQ2d5RGIWwyTl6FsefIYrlE9bgYM
-Izz8BQa+3OeI1big2nTaqEFEQR9rRqIIo7ZBpbSS73DgaHQQ7N3NKCQ+jwKBgBU+
-Qhw0pBhshb7QLNB4C22DE4Ib5YcNzpkYknxNjs1SstUS0odVRLLPJGUxGcncuc69
-12TH2g5su2JOvrc/jF2ytEKJV+iiYMecnLRMd/649RDYAYsP4JDGm04HrMzJp9on
-/NulV7t+xt5k6NQocI6FSf29Vb2mcsP3QKbTMT/BAoGAKS1m9O9apCH8OGoOTDAz
-cbfuFkJ4yBVxt1Vnx/YV/vvS5o6Ql6fyOWWNVU6VvfFS5Jzd7ZsKqj/yFfhzlHZk
-p8hPzFj2HNPqAkfwfiovW+RBU0+kv+J/Qki/rU5FGjrwWoiCleJOCQx3KO3PtXZv
-cZt3B8KUOXx9IRKiJ9c4CYo=
------END PRIVATE KEY-----`;
+const PRIVATE_KEY = process.env.RADHA_FCM_PRIVATE_KEY?.replace(/\\n/g, '\n');
 
 function base64url(input) {
   return Buffer.from(input)
@@ -82,18 +55,30 @@ async function getGoogleAccessToken() {
 }
 
 module.exports = async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ success: false, reason: "Method Not Allowed" });
 
+  const configured = process.env.FCM_ADMIN_KEY;
+  const provided = req.headers['x-admin-key'];
+  if (!configured || !PRIVATE_KEY) return res.status(503).json({success:false, reason:'Notification service is not configured'});
+  const digest = value => crypto.createHash('sha256').update(value).digest();
+  if (typeof provided !== 'string' || !crypto.timingSafeEqual(digest(configured), digest(provided))) {
+    return res.status(401).json({success:false, reason:'Admin authentication required'});
+  }
   const { title, body, imageUrl, actionUrl, topic, isLoudAlert } = req.body || {};
 
-  if (!title || !title.trim()) return res.status(400).json({ success: false, reason: "Missing Title" });
-  if (!body || !body.trim()) return res.status(400).json({ success: false, reason: "Missing Body" });
+  if (typeof title !== 'string' || !title.trim() || title.length > 200) return res.status(400).json({ success: false, reason: "Missing Title" });
+  if (typeof body !== 'string' || !body.trim() || body.length > 4000) return res.status(400).json({ success: false, reason: "Missing Body" });
 
+  if ((topic && (typeof topic !== 'string' || !/^[A-Za-z0-9_.~%-]{1,128}$/.test(topic))) ||
+      (imageUrl && (typeof imageUrl !== 'string' || !/^https:\/\//i.test(imageUrl))) ||
+      (actionUrl && (typeof actionUrl !== 'string' || !/^(https:\/\/[^\s]+|[a-zA-Z0-9_/-]+\.html(?:[?#][^\s]*)?)$/.test(actionUrl)))) {
+    return res.status(400).json({success:false, reason:'Invalid notification destination'});
+  }
   const targetTopic = (!topic || topic === 'all' || topic === 'temple_all') ? 'temple_all' : topic;
   const safeImg = (imageUrl && imageUrl.trim().startsWith('http')) ? imageUrl.trim() : "";
   const safeAction = (actionUrl && actionUrl.trim()) ? actionUrl.trim() : "home.html";
@@ -147,7 +132,7 @@ module.exports = async function handler(req, res) {
       return res.status(fcmRes.status).json({
         success: false,
         reason: fcmData.error?.status || "FCM_API_ERROR",
-        details: fcmData.error?.message || "Google FCM Rejected Message"
+        details: "Firebase rejected the message"
       });
     }
 
@@ -164,7 +149,7 @@ module.exports = async function handler(req, res) {
     return res.status(500).json({
       success: false,
       reason: "SERVER_EXECUTION_ERROR",
-      details: err.message
+      details: "Notification delivery failed"
     });
   }
 };

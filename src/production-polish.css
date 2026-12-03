@@ -211,3 +211,10 @@ img[loading="lazy"]{content-visibility:auto}
 }
 @media(hover:none){.cin-page-visual:hover img,.cin-gallery-grid figure:hover img,.royal-inner-link-grid>a:hover .royal-card-art,.cin-store-badge:hover{transform:none}}
 @media(prefers-reduced-motion:reduce){.cin-page-visual img,.cin-gallery-grid img,.royal-card-art,.cin-store-badge{transition:none!important}html{scroll-behavior:auto}}
+
+.trust-links { display:flex; flex-wrap:wrap; gap:.6rem 1.25rem; padding-block:1rem; }
+.trust-links a,.trust-contact a,.trust-page a { text-decoration:underline; text-underline-offset:.18em; }
+.trust-page { margin-block:clamp(2rem,6vw,5rem); padding:clamp(1.15rem,4vw,3rem); max-width:52rem; overflow-wrap:anywhere; }
+.trust-page h1 { line-height:1.15; font-size:clamp(2rem,5vw,3.6rem); }
+.trust-page p { line-height:1.75; margin-block:1rem; }
+.trust-contact { padding-block:1rem; }

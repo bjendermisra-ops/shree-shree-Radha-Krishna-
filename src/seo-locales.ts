@@ -1,3 +1,4 @@
+import {policyMeta,policies} from './policies';
 import {guides} from './guides';
 /**
  * Per-locale search snippets for *real*, separately prerendered pages.
@@ -56,3 +57,5 @@ export function parseLocalePath(pathname:string):{lang:SeoLocale;path:string}{
   if(!match)return {lang:'en',path:clean};
   return {lang:match[1] as SeoLocale,path:match[2]?'/'+match[2]:'/'};
 }
+
+for(const lang of ['hi','mr'] as const) for(const path of Object.keys(policies)) seoLocales[lang][path]=policyMeta(path,lang);

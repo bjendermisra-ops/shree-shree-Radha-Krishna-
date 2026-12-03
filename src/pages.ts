@@ -1,3 +1,4 @@
+import {policyMeta,policies} from './policies';
 import {guides} from './guides';
 export const pages:Record<string,{title:string;description:string;eyebrow:string}>={
 '/':{title:'Radha Krishna Chandra Mandir App | Darshan, Prayers & Japa',description:'Explore the Radha Krishna Chandra Mandir Android app: real screens, daily darshan, aarti, japa, Ekadashi calendar, bhakti videos and stickers. Available in English, Hindi and Marathi.',eyebrow:'THE TEMPLE · PUNE'},
@@ -18,3 +19,5 @@ export const pages:Record<string,{title:string;description:string;eyebrow:string
 '/terms':{title:'Website Terms | Radha Krishna Chandra Mandir',description:'Read information on devotional content, temple schedules, external app links and use of the Radha Krishna Chandra Mandir website.',eyebrow:'WEBSITE INFORMATION'}
 };
 Object.assign(pages,{'/blog':{title:'Temple Guides & Bhakti Journal | Radha Krishna Mandir Hadapsar',description:'Plan your first temple visit, learn the Hare Krishna maha-mantra and understand darshan, aarti and kirtan with practical guides in English, Hindi and Marathi.',eyebrow:'THE TEMPLE JOURNAL'}},Object.fromEntries(guides.map(g=>['/blog/'+g.slug,{title:g.en.title,description:g.en.description,eyebrow:'THE TEMPLE JOURNAL'}])));
+
+for(const path of Object.keys(policies)) pages[path]=policyMeta(path,'en');

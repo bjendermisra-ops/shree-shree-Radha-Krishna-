@@ -430,9 +430,11 @@ function saveTpl(){
 function resetForm(){ el('form').reset(); el('topicC').style.display = 'none'; upd(); }
 
 /* ---------- Admin key & gateway ---------- */
-function openKey(){ el('keyIn').value = store.get('fcm_admin_key',''); el('keySheet').classList.add('on'); }
+let adminKey = '';
+try { localStorage.removeItem('fcm_admin_key'); } catch {}
+function openKey(){ el('keyIn').value = adminKey; el('keySheet').classList.add('on'); }
 function closeKey(){ el('keySheet').classList.remove('on'); }
-function saveKey(){ store.set('fcm_admin_key', el('keyIn').value.trim()); closeKey(); toast('Key सेव हो गई'); }
+function saveKey(){ adminKey = el('keyIn').value.trim(); el('keyIn').value=''; closeKey(); toast('Key सेव हो गई'); }
 async function checkGateway(){
   const g = el('gw'), s = g.lastElementChild;
   try{ const r = await fetch('/api/send-push', {method:'OPTIONS'}); if(!r.ok) throw 0; g.className='status ok'; s.textContent='गेटवे चालू'; }
@@ -455,7 +457,7 @@ async function send(e){
   const btn = el('sendBtn'); btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> भेज रहे हैं…';
   showDiag('', 'FCM को भेजा जा रहा है…');
   try{
-    const r = await fetch('/api/send-push', {method:'POST', headers:{'Content-Type':'application/json','x-admin-key':store.get('fcm_admin_key','')}, body:JSON.stringify(payload)});
+    const r = await fetch('/api/send-push', {method:'POST', headers:{'Content-Type':'application/json','x-admin-key':adminKey}, body:JSON.stringify(payload)});
     const d = await r.json().catch(() => ({}));
     if(r.ok && d.success){
       showDiag('s', `✔ भेज दिया गया<br>Topic: ${esc(d.targetTopic||topic)} · ${d.isLoud?'अलार्म मोड':'सामान्य'}<br>लिंक: ${esc(d.targetLink||a.url)}`);

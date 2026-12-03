@@ -358,6 +358,8 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
         <input type="url" id="pushImage" placeholder="https://.../banner.jpg" oninput="updatePreview()">
       </div>
 
+      <label for="adminCredential">Admin key</label>
+      <input id="adminCredential" type="password" required autocomplete="off">
       <button type="submit" id="submitBtn" class="send"></button>
     </form>
 
@@ -708,7 +710,7 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
         try {
             const response = await fetch('/api/send-push', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'x-admin-key': document.getElementById('adminCredential').value },
                 body: JSON.stringify({ title, body, imageUrl, actionUrl, topic })
             });
 

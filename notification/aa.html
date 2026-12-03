@@ -361,7 +361,9 @@
                     <label class="form-label">बैनर फोटो URL (BigPicture Image URL)</label>
                     <input type="url" id="pushImage" class="custom-input" placeholder="https://.../banner.jpg (Direct image link)" oninput="updatePreview()">
 
-                    <button type="submit" id="submitBtn" class="send-btn">
+                    <label for="adminCredential">Admin key</label>
+      <input id="adminCredential" type="password" required autocomplete="off">
+      <button type="submit" id="submitBtn" class="send-btn">
                         <i class="fas fa-bolt"></i> अभी नोटिफिकेशन भेजें (Send Push)
                     </button>
                 </form>
@@ -510,7 +512,7 @@
         try {
             const response = await fetch('/api/send-push', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'x-admin-key': document.getElementById('adminCredential').value },
                 body: JSON.stringify({ title, body, imageUrl, actionUrl, topic, isLoudAlert })
             });
 
