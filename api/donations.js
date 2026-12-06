@@ -1,9 +1,13 @@
 import Razorpay from 'razorpay';
+import {liveSettings,liveHandler} from '../server/live-donations.js';
 import crypto from 'node:crypto';
 import {testSettings,services,RequestError,createOrder,getAttempt,confirm,status,verifyHmac} from '../server/donations.js';
 
 export default async function handler(req,res) {
   res.setHeader('Cache-Control','no-store');
+  const live=liveSettings();
+  if(live)return liveHandler(req,res,live);
+  if(process.env.DONATION_MODE==='live')return res.status(503).json({state:'unavailable'});
   const fallback=providerSettings();
   if(fallback)return providerOnly(req,res,fallback);
   const env=testSettings();

@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import {liveSettings,reserve,liveStatus,liveWebhook} from '../server/live-donations.js';
+const config={VERCEL_ENV:'production',DONATION_MODE:'live',DONATION_LIVE_ENABLED:'true',RAZORPAY_LIVE_KEY_ID:'rzp_live_fixture',RAZORPAY_LIVE_KEY_SECRET:'fixture',RAZORPAY_WEBHOOK_SECRET:'w'.repeat(40),DONATION_REDIS_URL:'https://example.test',DONATION_REDIS_TOKEN:'fixture',DONATION_LIVE_DOMESTIC_CONFIRMED:'true'};
+assert(liveSettings(config));for(const k of Object.keys(config)){assert.equal(liveSettings({...config,[k]:undefined}),null);}
+let count=0,order,paid;const db=new Map();
+const s={command:async(op,k,v,...rest)=>{if(op==='GET')return db.get(k)??null;if(op==='SET'){if(rest.includes('NX')&&db.has(k))return null;db.set(k,v);return 'OK';}if(op==='ZADD')return 1;if(op==='EVAL'){const [receipt,index,outbox,entry]=rest;const old=db.get(receipt);if(old)return old;db.set(receipt,entry);return entry;}throw Error(op);},gateway:{orders:{create:async r=>{count++;order={...r,id:'order_fixture',status:'created'};return order;},fetch:async()=>order,all:async()=>({items:order?[order]:[]}),fetchPayments:async()=>({items:paid?[paid]:[]})},payments:{fetch:async()=>paid}}};
+const input={token:'ae'.repeat(32),amount:10000,currency:'INR',purpose:'General Seva',domestic:true,consent:true};
+await assert.rejects(()=>reserve(s,{...input,amount:1}));
+await assert.rejects(()=>reserve(s,{...input,purpose:'Unapproved'}));
+const [a,b]=await Promise.all([reserve(s,input),reserve(s,input)]);assert.equal(count,1);
+const record=a.orderId?a:b;
+assert.equal((await liveStatus(s,record)).canRetry,true);
+paid={id:'pay_fixture',order_id:order.id,amount:input.amount,currency:'INR',status:'authorized',created_at:1};
+assert.equal((await liveStatus(s,record)).canRetry,false);
+await assert.rejects(()=>liveStatus(s,record,{action:'verify',orderId:order.id,paymentId:paid.id,signature:'bad',secret:'fixture'}));
+paid.status='captured';
+const sig=createHmac('sha256','fixture').update(order.id+'|'+paid.id).digest('hex');
+const verified=await liveStatus(s,record,{action:'verify',orderId:order.id,paymentId:paid.id,signature:sig,secret:'fixture'});
+assert.equal(verified.state,'confirmed');
+const raw=Buffer.from(JSON.stringify({event:'payment.captured',payload:{payment:{entity:paid}}}));
+const ws=createHmac('sha256',config.RAZORPAY_WEBHOOK_SECRET).update(raw).digest('hex');
+await assert.rejects(()=>liveWebhook(raw,'bad','evt',config,s));
+await liveWebhook(raw,ws,'evt',config,s);await liveWebhook(raw,ws,'evt',config,s);
+paid.amount_refunded=500;assert.equal((await liveStatus(s,record)).state,'partially refunded');
+paid.status='refunded';assert.equal((await liveStatus(s,record)).state,'refunded');
+console.log('PASS live-mode gate, concurrent reservation, captured verification, webhook replay, refunds');
