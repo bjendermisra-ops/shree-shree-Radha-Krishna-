@@ -8,6 +8,8 @@ const hash=v=>crypto.createHash('sha256').update(v).digest('hex');
 const validOrder=v=>typeof v==='string'&&/^order_[A-Za-z0-9]+$/.test(v);
 const validPayment=v=>typeof v==='string'&&/^pay_[A-Za-z0-9]+$/.test(v);
 export function liveSettings(e=process.env){
+ // Vercel Marketplace integrations may supply these REST variables automatically.
+ e={...e,DONATION_REDIS_URL:e.DONATION_REDIS_URL||e.UPSTASH_REDIS_REST_URL||e.KV_REST_API_URL,DONATION_REDIS_TOKEN:e.DONATION_REDIS_TOKEN||e.UPSTASH_REDIS_REST_TOKEN||e.KV_REST_API_TOKEN};
  return e.VERCEL_ENV==='production'&&e.DONATION_MODE==='live'&&e.DONATION_LIVE_ENABLED==='true'&&
  e.RAZORPAY_LIVE_KEY_ID?.startsWith('rzp_live_')&&e.RAZORPAY_LIVE_KEY_SECRET&&
  e.RAZORPAY_WEBHOOK_SECRET?.length>=32&&e.DONATION_REDIS_URL?.startsWith('https://')&&e.DONATION_REDIS_TOKEN&&
@@ -86,7 +88,10 @@ export async function liveStatus(s,r,input={}){
  }
  const all=await s.gateway.orders.fetchPayments(o.id),items=all.items;
  if(!Array.isArray(items))throw Error('Payment list unavailable');
- const settled=items.find(v=>v.status==='captured'||v.status==='refunded')||(p&&['captured','refunded'].includes(p.status)?p:null);
+ const completed=items.filter(v=>v.status==='captured'||v.status==='refunded');
+ if(p&&['captured','refunded'].includes(p.status)&&!completed.some(v=>v.id===p.id))completed.push(p);
+ if(new Set(completed.map(v=>v.id)).size>1)throw new RequestError(409,'Multiple payments require reconciliation');
+ const settled=completed[0];
  if(settled){
   const entry=await captured(s,r,o,settled);
   const refunded=Number(settled.amount_refunded||0);
@@ -99,7 +104,10 @@ export async function liveStatus(s,r,input={}){
 }
 export async function liveHandler(req,res,e){
  res.setHeader('Cache-Control','no-store');
- if(req.method==='GET')return res.json({mode:'live'});
+ if(req.method==='GET'){
+  try{const s=liveServices(e);if(await s.command('PING')!=='PONG')throw Error('Storage unavailable');return res.json({mode:'live'});}
+  catch{return res.status(503).json({state:'unavailable'});}
+ }
  if(req.method!=='POST')return res.status(405).end();
  if(req.headers.origin!==origin||!/^application\/json\b/.test(req.headers['content-type']||''))return res.status(403).end();
  try{

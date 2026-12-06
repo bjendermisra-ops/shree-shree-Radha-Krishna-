@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Heart,Flower2,BookOpen,HandHeart,Landmark,ShieldCheck,CheckCircle2,AlertCircle,Clock,Download,ArrowRight,RefreshCw,LockKeyhole} from 'lucide-react';
 
-type Result={state:string;orderId?:string;reference?:string;acknowledgement?:string;key?:string;amount?:number;purpose?:string;paymentMethod?:string;paidAt?:number;canRetry?:boolean};
+type Result={state:string;orderId?:string;reference?:string;acknowledgement?:string;key?:string;amount?:number;purpose?:string;paymentMethod?:string;paidAt?:number;refundedAmount?:number;canRetry?:boolean};
 type Checkout={open():void;on(event:string,fn:()=>void):void};
 type CheckoutWindow=Window & {Razorpay?:new(options:Record<string,unknown>)=>Checkout};
 const storageKey=(mode:string)=>'temple-'+mode+'-attempt';
@@ -10,7 +10,7 @@ function storage(mode:string){return mode==='live'?localStorage:sessionStorage;}
 const choices=[{name:'General Seva',detail:'Support temple activities',Icon:Heart},{name:'Deity Worship',detail:'Daily worship and offerings',Icon:Flower2},{name:'Prasadam Seva',detail:'Support prasadam service',Icon:HandHeart},{name:'Temple Maintenance',detail:'Care for the temple',Icon:Landmark},{name:'Spiritual Education',detail:'Support devotional learning',Icon:BookOpen}];
 const money=(paise:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:2}).format(paise/100);
 async function post(body:Record<string,unknown>):Promise<Result>{
- const response=await fetch('/api/donations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});
+ const response=await fetch('/api/donations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(20000)});
  if(!response.ok)throw new Error('Payment status unavailable');
  return response.json();
 }
@@ -23,6 +23,7 @@ function showRoute(state:string){
  const url=new URL(window.location.href);
  if(state==='confirmed')url.searchParams.set('result','success');
  else if(['failed','cancelled','pending','network interrupted','verifying'].includes(state))url.searchParams.set('result',state==='failed'?'failed':state==='cancelled'?'cancelled':'pending');
+ else if(['refunded','partially refunded'].includes(state))url.searchParams.set('result',state==='refunded'?'refunded':'partially-refunded');
  else url.searchParams.delete('result');
  window.history.replaceState(null,'',url);
 }
@@ -59,7 +60,7 @@ export function TestCheckout(){
 
   (async()=>{
    try{
-    const r=await fetch('/api/donations',{cache:'no-store'});
+    const r=await fetch('/api/donations',{cache:'no-store',signal:AbortSignal.timeout(12000)});
     if(!r.ok)return;
     const config=await r.json();if(config.mode!=='live'&&config.mode!=='test')return;
     if(config.mode==='test'&&import.meta.env.VITE_DONATION_TEST_UI!=='true')return;
@@ -76,15 +77,15 @@ export function TestCheckout(){
   if(['confirmed','failed','cancelled','pending','network interrupted'].includes(state.state)&&!busy)resultRef.current?.focus();
  },[state.state,busy]);
  useEffect(()=>{
-  if(!enabled||busy||!['pending','network interrupted','verifying','cancelled'].includes(state.state)||polls.current>=6)return;
-  if(!storage(mode).getItem(storageKey(mode)))return;
+  if(!enabled||busy||!['pending','network interrupted','verifying','cancelled','failed'].includes(state.state)||polls.current>=6)return;
+  try{if(!storage(mode).getItem(storageKey(mode)))return;}catch{return;}
   const delay=Math.min(30000,4000*2**polls.current);
   const timer=window.setTimeout(()=>{polls.current++;void check();},delay);
   return()=>window.clearTimeout(timer);
  },[enabled,busy,state.state,mode]);
  async function check(){
   if(active.current)return;
-  const token=storage(mode).getItem(storageKey(mode));if(!token){apply({state:'ready'});return;}
+  let token:string|null;try{token=storage(mode).getItem(storageKey(mode));}catch{setMessage('Browser storage is unavailable. Contact the temple before trying again.');return;}if(!token){apply({state:'ready'});return;}
   active.current=true;setBusy(true);setMessage('');
   try{apply(await post({action:'status',token}));}
   catch{setState(s=>({...s,state:'network interrupted'}));showRoute('network interrupted');setMessage('The status could not be verified. Do not make a second payment.');}
@@ -99,19 +100,19 @@ export function TestCheckout(){
    const token=attempt(mode);
    const order=await post({action:'create',amount:paise,currency:'INR',domestic:true,consent:true,token,purpose});
    apply(order);
-   if(!order.orderId||order.state==='confirmed'||order.canRetry===false){finish();return;}
+   if(!order.orderId||['confirmed','refunded','partially refunded'].includes(order.state)||order.canRetry===false){finish();return;}
    if(!order.key?.startsWith(mode==='live'?'rzp_live_':'rzp_test_'))throw new Error('Checkout key unavailable');
    await loadCheckout();
    const Provider=(window as CheckoutWindow).Razorpay!;
    const checkout=new Provider({key:order.key,order_id:order.orderId,amount:order.amount,currency:'INR',name:'LOK CHARITABLE TRUST',description:purpose+(mode==='test'?' · TEST':''),theme:{color:'#98401d'},retry:{enabled:false},
-    modal:{ondismiss:()=>{if(verifying.current)return;setState(current=>{if(current.state==='confirmed'||current.state==='failed')return current;showRoute('cancelled');return {...current,state:'cancelled'};});finish();}},
+    modal:{ondismiss:()=>{if(verifying.current)return;setState(current=>{if(['confirmed','failed','refunded','partially refunded'].includes(current.state))return current;showRoute('cancelled');return {...current,state:'cancelled'};});finish();}},
     handler:async(r:{razorpay_payment_id:string;razorpay_order_id:string;razorpay_signature:string})=>{
      verifying.current=true;setBusy(true);setState(s=>({...s,state:'verifying'}));showRoute('verifying');
      try{apply(await post({action:'verify',token,paymentId:r.razorpay_payment_id,orderId:r.razorpay_order_id,signature:r.razorpay_signature}));}
      catch{setState(s=>({...s,state:'network interrupted'}));showRoute('network interrupted');}
      finally{verifying.current=false;finish();}
     }});
-   checkout.on('payment.failed',()=>{setState(s=>({...s,state:'failed'}));showRoute('failed');finish();});
+   checkout.on('payment.failed',()=>{if(verifying.current)return;setState(s=>['confirmed','refunded','partially refunded'].includes(s.state)?s:{...s,state:'failed',canRetry:false});showRoute('failed');finish();});
    checkout.open();
   }catch{setState(s=>({...s,state:'network interrupted'}));showRoute('network interrupted');setMessage('Checkout could not be completed. Check payment status before retrying.');finish();}
  }
@@ -127,12 +128,12 @@ export function TestCheckout(){
  const isProblem=['failed','cancelled','pending','network interrupted','verifying','refunded','partially refunded'].includes(state.state);
  const retryable=Boolean(state.orderId)&&state.canRetry===true&&['failed','cancelled','pending'].includes(state.state);
  const total=Number.isFinite(Number(amount))?money(Math.round(Number(amount)*100)):money(0);
- if(!enabled)return <section className="dn-shell" id="checkout"><style>{css}</style><div className="dn-head"><div className="dn-kicker"><Heart size={16}/> TEMPLE SEVA</div><h2>Offer your seva</h2><p>LOK CHARITABLE TRUST</p></div><div className="dn-body"><h3>{loading?'Checking donation availability…':'Online donations are not active'}</h3><p>No payment is due. The Razorpay test checkout is available only on the configured test deployment.</p><a href="/contact">Contact the temple for donation enquiries</a></div></section>;
+ if(!enabled)return <section className="dn-shell" id="checkout"><style>{css}</style><div className="dn-head"><div className="dn-kicker"><Heart size={16}/> TEMPLE SEVA</div><h2>Offer your seva</h2><p>LOK CHARITABLE TRUST</p></div><div className="dn-body"><h3>{loading?'Checking donation availability…':'Online donations are not active'}</h3><p>No payment is due. Online payments are unavailable until the payment service is ready.</p><a href="/contact">Contact the temple for donation enquiries</a></div></section>;
  return <section className="dn-shell" id="checkout" aria-label="Temple donation checkout" lang="en"><style>{css}</style>
  <div className="dn-head"><div className="dn-kicker"><Heart size={16}/> LOK CHARITABLE TRUST</div><span className="dn-mode">{mode==='live'?'LIVE DONATION · INR':'RAZORPAY TEST MODE · NO REAL MONEY'}</span><h2>{isSuccess?'Thank you for your seva.':'Every offering begins with devotion.'}</h2><p>Shree Shree Radha Krishna Chandra Mandir · Hadapsar, Pune</p></div>
  <div className="dn-body">
  {isSuccess?<div className="dn-result dn-success" ref={resultRef} tabIndex={-1}><div className="dn-symbol"><CheckCircle2 size={38}/></div><h2>Payment verified successfully</h2><p>{mode==='live'?'Hare Krishna! Your donation was verified by Razorpay.':'Hare Krishna! Your test contribution was confirmed by Razorpay.'}</p><div className="dn-big">{money(state.amount!)}</div><div className="dn-receipt"><h3>{mode==='live'?'Donation acknowledgement':'Test payment acknowledgement'}</h3>{[['Recipient','LOK CHARITABLE TRUST'],['Seva',state.purpose||purpose],['Status',mode==='live'?'Captured':'Captured · Test mode'],['Payment ID',state.reference],['Order ID',state.orderId||'—'],['Reference',state.acknowledgement||'—'],['Payment date (IST)',dateText],['Method',state.paymentMethod||'—']].map(([k,v])=><div className="dn-detail" key={k}><span>{k}</span><strong>{v}</strong></div>)}</div><p className="dn-note">{mode==='live'?'Payment acknowledgement only. Not an 80G tax certificate.':'Not a real donation or an 80G/tax receipt. No funds were collected.'}</p><div className="dn-actions"><button type="button" className="dn-primary" onClick={receipt}><Download size={18}/> Download acknowledgement</button><button type="button" className="dn-secondary" onClick={()=>window.print()}>Print acknowledgement</button><button type="button" className="dn-secondary" onClick={reset}>{mode==='live'?'Make another donation':'Make another test donation'}</button><a href="/">Return to temple home</a></div></div>:
- isProblem?<div className={'dn-result '+(state.state==='failed'?'dn-failure':'')} ref={resultRef} tabIndex={-1}><div className="dn-symbol">{state.state==='failed'||state.state==='cancelled'?<AlertCircle size={38}/>:<Clock size={38}/>}</div><h2>{state.state==='refunded'?'Payment refunded':state.state==='partially refunded'?'Payment partially refunded':state.state==='failed'?'Payment unsuccessful':state.state==='cancelled'?'Payment cancelled':state.state==='verifying'?'Verifying your payment…':'Payment status pending'}</h2><p>{['refunded','partially refunded'].includes(state.state)?'A refund is recorded by Razorpay. Contact the temple for details.':state.state==='failed'?'Razorpay did not confirm a successful payment. Check status or retry the same order.':state.state==='cancelled'?'You closed the checkout. Your order is saved for a status check.':'We have not verified a captured payment yet. Check the status before paying again.'}</p><div className="dn-receipt"><div className="dn-detail"><span>Seva</span><strong>{purpose}</strong></div><div className="dn-detail"><span>Amount</span><strong>{total}</strong></div>{state.orderId&&<div className="dn-detail"><span>Order ID</span><strong>{state.orderId}</strong></div>}</div>{message&&<p className="dn-error">{message}</p>}<div className="dn-actions"><button type="button" className="dn-primary" disabled={busy} onClick={check}><RefreshCw size={17}/>{busy?'Processing…':'Check payment status'}</button>{retryable&&<><label className="dn-consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I accept the donation terms for this domestic contribution.</label><button type="button" className="dn-secondary" disabled={busy||!consent} onClick={start}>Retry same payment <ArrowRight size={17}/></button></>}<a href="/contact">Need help? Contact the temple</a></div></div>:
+ isProblem?<div className={'dn-result '+(state.state==='failed'?'dn-failure':'')} ref={resultRef} tabIndex={-1}><div className="dn-symbol">{state.state==='failed'||state.state==='cancelled'?<AlertCircle size={38}/>:<Clock size={38}/>}</div><h2>{state.state==='refunded'?'Payment refunded':state.state==='partially refunded'?'Payment partially refunded':state.state==='failed'?'Payment unsuccessful':state.state==='cancelled'?'Payment cancelled':state.state==='verifying'?'Verifying your payment…':'Payment status pending'}</h2><p>{['refunded','partially refunded'].includes(state.state)?'A refund is recorded by Razorpay. Contact the temple for details.':state.state==='failed'?'Razorpay has not confirmed payment. A delayed bank confirmation is possible. Check the status before retrying.':state.state==='cancelled'?'You closed the checkout. Your order is saved for a status check.':'We have not verified a captured payment yet. Check the status before paying again.'}</p><div className="dn-receipt"><div className="dn-detail"><span>Seva</span><strong>{purpose}</strong></div><div className="dn-detail"><span>Amount</span><strong>{total}</strong></div>{state.orderId&&<div className="dn-detail"><span>Order ID</span><strong>{state.orderId}</strong></div>}{state.refundedAmount!==undefined&&state.refundedAmount>0&&<div className="dn-detail"><span>Refunded amount</span><strong>{money(state.refundedAmount)}</strong></div>}</div>{message&&<p className="dn-error">{message}</p>}<div className="dn-actions"><button type="button" className="dn-primary" disabled={busy} onClick={check}><RefreshCw size={17}/>{busy?'Processing…':'Check payment status'}</button>{retryable&&<><label className="dn-consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I accept the donation terms for this domestic contribution.</label><button type="button" className="dn-secondary" disabled={busy||!consent} onClick={start}>Retry same payment <ArrowRight size={17}/></button></>}<a href="/contact">Need help? Contact the temple</a></div></div>:
  <form className="dn-form" onSubmit={e=>{e.preventDefault();void start();}}>
  <div><div className="dn-step"><b>1</b> Choose your seva</div><div className="dn-options">{choices.filter(c=>mode==='test'||c.name==='General Seva').map(({name,detail,Icon})=><button type="button" key={name} className="dn-choice" aria-pressed={purpose===name} disabled={busy||locked} onClick={()=>setPurpose(name)}><Icon size={21}/><span><strong>{name}</strong><small>{detail}</small></span></button>)}</div><p className="dn-note">{mode==='live'?'General voluntary donation to the trust.':'Seva categories are test preferences, not confirmed earmarked programmes.'}</p></div>
  <div><div className="dn-step"><b>2</b> Select your contribution</div><div className="dn-amounts">{[101,501,1001,2501].map(n=><button key={n} type="button" className="dn-amount" aria-pressed={Number(amount)===n} disabled={busy||locked} onClick={()=>setAmount(String(n))}>₹{n.toLocaleString('en-IN')}</button>)}</div><label className="dn-input">Custom amount (INR)<input type="number" min="1" max="100000" step=".01" value={amount} disabled={busy||locked} onChange={e=>setAmount(e.target.value)} required inputMode="decimal"/></label></div>

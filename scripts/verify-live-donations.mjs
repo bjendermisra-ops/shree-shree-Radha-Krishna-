@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
 import {liveSettings,reserve,liveStatus,liveWebhook} from '../server/live-donations.js';
 const config={VERCEL_ENV:'production',DONATION_MODE:'live',DONATION_LIVE_ENABLED:'true',RAZORPAY_LIVE_KEY_ID:'rzp_live_fixture',RAZORPAY_LIVE_KEY_SECRET:'fixture',RAZORPAY_WEBHOOK_SECRET:'w'.repeat(40),DONATION_REDIS_URL:'https://example.test',DONATION_REDIS_TOKEN:'fixture',DONATION_LIVE_DOMESTIC_CONFIRMED:'true'};
-assert(liveSettings(config));for(const k of Object.keys(config)){assert.equal(liveSettings({...config,[k]:undefined}),null);}
+assert(liveSettings(config));
+assert(liveSettings({...config,DONATION_REDIS_URL:undefined,DONATION_REDIS_TOKEN:undefined,UPSTASH_REDIS_REST_URL:'https://example.test',UPSTASH_REDIS_REST_TOKEN:'fixture'}));for(const k of Object.keys(config)){assert.equal(liveSettings({...config,[k]:undefined}),null);}
 let count=0,order,paid;const db=new Map();
 const s={command:async(op,k,v,...rest)=>{if(op==='GET')return db.get(k)??null;if(op==='SET'){if(rest.includes('NX')&&db.has(k))return null;db.set(k,v);return 'OK';}if(op==='ZADD')return 1;if(op==='EVAL'){const [receipt,index,outbox,entry]=rest;const old=db.get(receipt);if(old)return old;db.set(receipt,entry);return entry;}throw Error(op);},gateway:{orders:{create:async r=>{count++;order={...r,id:'order_fixture',status:'created'};return order;},fetch:async()=>order,all:async()=>({items:order?[order]:[]}),fetchPayments:async()=>({items:paid?[paid]:[]})},payments:{fetch:async()=>paid}}};
 const input={token:'ae'.repeat(32),amount:10000,currency:'INR',purpose:'General Seva',domestic:true,consent:true};
