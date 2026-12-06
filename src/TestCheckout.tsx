@@ -6,6 +6,7 @@ type Result={state:string;orderId?:string;reference?:string;acknowledgement?:str
 type Checkout={open():void;on(event:string,fn:()=>void):void};
 type CheckoutWindow=Window & {Razorpay?:new(options:Record<string,unknown>)=>Checkout};
 const storageKey=(mode:string)=>'temple-'+mode+'-attempt';
+function storage(mode:string){return mode==='live'?localStorage:sessionStorage;}
 const choices=[{name:'General Seva',detail:'Support temple activities',Icon:Heart},{name:'Deity Worship',detail:'Daily worship and offerings',Icon:Flower2},{name:'Prasadam Seva',detail:'Support prasadam service',Icon:HandHeart},{name:'Temple Maintenance',detail:'Care for the temple',Icon:Landmark},{name:'Spiritual Education',detail:'Support devotional learning',Icon:BookOpen}];
 const money=(paise:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:2}).format(paise/100);
 async function post(body:Record<string,unknown>):Promise<Result>{
@@ -14,8 +15,8 @@ async function post(body:Record<string,unknown>):Promise<Result>{
  return response.json();
 }
 function attempt(mode:string){
- let token=sessionStorage.getItem(storageKey(mode));
- if(!token){token=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');sessionStorage.setItem(storageKey(mode),token);}
+ let token=storage(mode).getItem(storageKey(mode));
+ if(!token){token=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');storage(mode).setItem(storageKey(mode),token);}
  return token;
 }
 function showRoute(state:string){
@@ -43,6 +44,7 @@ export function TestCheckout(){
  const [mode,setMode]=useState<'test'|'live'>('test');
  const [enabled,enable]=useState(false),[loading,setLoading]=useState(true),[amount,setAmount]=useState('101'),[purpose,setPurpose]=useState('General Seva'),[consent,setConsent]=useState(false);
  const [state,setState]=useState<Result>({state:'ready'}),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const polls=useRef(0);
  const active=useRef(false),verifying=useRef(false), resultRef=useRef<HTMLDivElement>(null);
  const locked=Boolean(state.orderId)||state.state==='network interrupted'||state.state==='verifying';
  function apply(next:Result){
@@ -62,7 +64,7 @@ export function TestCheckout(){
     const config=await r.json();if(config.mode!=='live'&&config.mode!=='test')return;
     if(config.mode==='test'&&import.meta.env.VITE_DONATION_TEST_UI!=='true')return;
     if(!live)return;setMode(config.mode);enable(true);
-    const token=sessionStorage.getItem(storageKey(config.mode));
+    const token=storage(config.mode).getItem(storageKey(config.mode));
     if(token){const next=await post({action:'status',token});if(live)apply(next);}
     else showRoute('ready');
    }catch{if(live){setState({state:'network interrupted'});showRoute('network interrupted');setMessage('Could not restore payment status. Check the existing attempt before retrying.');}}
@@ -73,9 +75,16 @@ export function TestCheckout(){
  useEffect(()=>{
   if(['confirmed','failed','cancelled','pending','network interrupted'].includes(state.state)&&!busy)resultRef.current?.focus();
  },[state.state,busy]);
+ useEffect(()=>{
+  if(!enabled||busy||!['pending','network interrupted','verifying','cancelled'].includes(state.state)||polls.current>=6)return;
+  if(!storage(mode).getItem(storageKey(mode)))return;
+  const delay=Math.min(30000,4000*2**polls.current);
+  const timer=window.setTimeout(()=>{polls.current++;void check();},delay);
+  return()=>window.clearTimeout(timer);
+ },[enabled,busy,state.state,mode]);
  async function check(){
   if(active.current)return;
-  const token=sessionStorage.getItem(storageKey(mode));if(!token){apply({state:'ready'});return;}
+  const token=storage(mode).getItem(storageKey(mode));if(!token){apply({state:'ready'});return;}
   active.current=true;setBusy(true);setMessage('');
   try{apply(await post({action:'status',token}));}
   catch{setState(s=>({...s,state:'network interrupted'}));showRoute('network interrupted');setMessage('The status could not be verified. Do not make a second payment.');}
@@ -85,7 +94,7 @@ export function TestCheckout(){
   if(active.current||!consent)return;
   const paise=Math.round(Number(amount)*100);
   if(!Number.isSafeInteger(paise)||paise<100||paise>10000000){setMessage('Enter an amount from ₹1 to ₹1,00,000.');return;}
-  active.current=true;setBusy(true);setMessage('');verifying.current=false;
+  polls.current=0;active.current=true;setBusy(true);setMessage('');verifying.current=false;
   try{
    const token=attempt(mode);
    const order=await post({action:'create',amount:paise,currency:'INR',domestic:true,consent:true,token,purpose});
@@ -106,7 +115,7 @@ export function TestCheckout(){
    checkout.open();
   }catch{setState(s=>({...s,state:'network interrupted'}));showRoute('network interrupted');setMessage('Checkout could not be completed. Check payment status before retrying.');finish();}
  }
- function reset(){if(active.current||state.state!=='confirmed')return;sessionStorage.removeItem(storageKey(mode));setConsent(false);setAmount('101');setPurpose('General Seva');setMessage('');apply({state:'ready'});}
+ function reset(){if(active.current||state.state!=='confirmed')return;storage(mode).removeItem(storageKey(mode));polls.current=0;setConsent(false);setAmount('101');setPurpose('General Seva');setMessage('');apply({state:'ready'});}
  function receipt(){
   if(state.state!=='confirmed'||!state.reference||state.amount===undefined)return;
   const rows=['LOK CHARITABLE TRUST',mode==='live'?'DONATION ACKNOWLEDGEMENT — NOT AN 80G TAX CERTIFICATE':'TEST PAYMENT ACKNOWLEDGEMENT — NOT A DONATION OR TAX RECEIPT',mode==='live'?'Verified captured payment.':'No real money collected.','Amount: '+money(state.amount),'Seva: '+(state.purpose||purpose),'Payment ID: '+state.reference,'Order ID: '+(state.orderId||'—'),'Acknowledgement: '+(state.acknowledgement||'—'),'Payment date: '+dateText,'Payment status: Captured ('+mode+')'];

@@ -132,6 +132,9 @@ export async function liveWebhook(bytes,signature,eventId,e,s){
  if(!r)throw new RequestError(503,'Order not registered');
  checkOrder(o,r);
  if(p)checkPayment(p,o,r);
- await liveStatus(s,{...r,orderId:o.id});
+ if(p&&['captured','refunded'].includes(p.status))await captured(s,r,o,p);
+ const current=await liveStatus(s,{...r,orderId:o.id});
+ if(['payment.captured','order.paid'].includes(event.event)&&!['confirmed','refunded','partially refunded'].includes(current.state))throw new RequestError(503,'Capture reconciliation pending');
+ await s.command('SET',prefix+'status:'+orderId,JSON.stringify({state:current.state,refundedAmount:current.refundedAmount||0,checkedAt:Date.now()}));
  await s.command('SET',id,JSON.stringify({event:event.event,orderId,at:Date.now()}),'NX');
 }
