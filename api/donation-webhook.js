@@ -1,5 +1,6 @@
 import {testSettings,services,RequestError,webhook} from '../server/donations.js';
 import {liveSettings,liveServices,liveWebhook} from '../server/live-donations.js';
+import {linkWebhook} from './donation-links.js';
 export const config={api:{bodyParser:false}};
 export default async function handler(req,res){
   res.setHeader('Cache-Control','no-store');
@@ -14,7 +15,7 @@ export default async function handler(req,res){
       if(size>65536) return res.status(413).end();
       chunks.push(Buffer.from(chunk));
     }
-    if(live)await liveWebhook(Buffer.concat(chunks),req.headers['x-razorpay-signature'],req.headers['x-razorpay-event-id'],live,liveServices(live));
+    if(live){const bytes=Buffer.concat(chunks),service=liveServices(live);await linkWebhook(bytes,req.headers['x-razorpay-signature'],live,service);await liveWebhook(bytes,req.headers['x-razorpay-signature'],req.headers['x-razorpay-event-id'],live,service);}
     else await webhook(Buffer.concat(chunks),req.headers['x-razorpay-signature'],env,services(env));
     return res.status(204).end();
   } catch(error) {
