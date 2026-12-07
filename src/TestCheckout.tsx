@@ -48,7 +48,7 @@ function requestedAmount(){
 }
 export function TestCheckout(){
  const [mode,setMode]=useState<'test'|'live'>('test');
- const [enabled,enable]=useState(false),[loading,setLoading]=useState(true),[amount,setAmount]=useState(requestedAmount),[purpose,setPurpose]=useState('General Seva'),[consent,setConsent]=useState(false);
+ const [enabled,enable]=useState(false),[loading,setLoading]=useState(true),[amount,setAmount]=useState('101'),[purpose,setPurpose]=useState('General Seva'),[consent,setConsent]=useState(false);
  const [state,setState]=useState<Result>({state:'ready'}),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const [connectionAttempt,setConnectionAttempt]=useState(0);
  const polls=useRef(0);
@@ -63,7 +63,7 @@ export function TestCheckout(){
  function finish(){active.current=false;setBusy(false);}
  useEffect(()=>{
   let live=true;
-
+  setAmount(requestedAmount());
   (async()=>{
    try{
     const r=await fetch('/api/donations',{cache:'no-store',signal:AbortSignal.timeout(12000)});
