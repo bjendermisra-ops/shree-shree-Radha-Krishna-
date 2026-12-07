@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import {liveSettings,liveConfiguration,reserve,liveStatus,liveWebhook} from '../server/live-donations.js';
+import {liveSettings,liveConfiguration,purposes,reserve,liveStatus,liveWebhook} from '../server/live-donations.js';
 const config={VERCEL_ENV:'production',DONATION_MODE:'live',DONATION_LIVE_ENABLED:'true',RAZORPAY_LIVE_KEY_ID:'rzp_live_fixture',RAZORPAY_LIVE_KEY_SECRET:'fixture',RAZORPAY_WEBHOOK_SECRET:'w'.repeat(40),DONATION_REDIS_URL:'https://example.test',DONATION_REDIS_TOKEN:'fixture',DONATION_LIVE_DOMESTIC_CONFIRMED:'true'};
 assert(liveSettings(config));
 assert.equal(liveConfiguration({...config,DONATION_LIVE_ENABLED:'false'}).enabled,false);
@@ -31,3 +31,7 @@ await liveWebhook(raw,ws,'evt',config,s);await liveWebhook(raw,ws,'evt',config,s
 paid.amount_refunded=500;assert.equal((await liveStatus(s,record)).state,'partially refunded');
 paid.status='refunded';assert.equal((await liveStatus(s,record)).state,'refunded');
 console.log('PASS live-mode gate, concurrent reservation, captured verification, webhook replay, refunds');
+
+assert.deepEqual(purposes,['General Seva','Granth Daan','Gau Seva','Mandir Seva','Temple Development']);
+for(const [i,purpose] of purposes.entries()){paid=undefined;const item=await reserve(s,{...input,token:(i+1).toString(16).padStart(2,'0').repeat(32),purpose});assert.equal(item.purpose,purpose);assert.equal(order.notes.purpose,purpose);assert.equal((await liveStatus(s,item)).purpose,purpose);}
+console.log('PASS all five donation preference categories');

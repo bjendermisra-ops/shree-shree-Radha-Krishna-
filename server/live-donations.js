@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import {mongoStorage} from './mongo-donation-storage.js';
 import {RequestError,verifyHmac} from './donations.js';
 const prefix='temple:live:v1:';
-const purposes=['General Seva'];
+export const purposes=Object.freeze(['General Seva','Granth Daan','Gau Seva','Mandir Seva','Temple Development']);
 const origin='https://www.srisriradhakrishnachandra.online';
 const hash=v=>crypto.createHash('sha256').update(v).digest('hex');
 const validOrder=v=>typeof v==='string'&&/^order_[A-Za-z0-9]+$/.test(v);

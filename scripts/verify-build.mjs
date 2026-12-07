@@ -70,3 +70,6 @@ for(const lang of ['en','hi','mr']){
  assert.equal((feed.match(/<item>/g)||[]).length,3,'Three articles in locale feed');
 }
 console.log('PASS: 9 complete localized articles, BlogPosting author/language, and 3 RSS feeds.');
+
+for(const file of ['index','pay','granth-daan','seva-gau','seva-mandir','temple-development']){const html=readFileSync('dist/seva/dono/'+file+'.html','utf8');assert(!/upi:\/\/pay|intent:\/\/#Intent/.test(html),file+': legacy payment');if(!['index','pay'].includes(file)){assert(html.includes('action="/donate"'));assert(html.includes('name="purpose"'));assert(html.includes('name="amount"'));assert(html.includes('value="upi"'));}}
+assert(existsSync('dist/seva/dono/temple-runtime.js'));console.log('PASS all six integrated seva pages and central checkout links');
