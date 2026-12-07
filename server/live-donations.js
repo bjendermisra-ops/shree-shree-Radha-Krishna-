@@ -1,5 +1,6 @@
 import Razorpay from 'razorpay';
 import crypto from 'node:crypto';
+import {mongoStorage} from './mongo-donation-storage.js';
 import {RequestError,verifyHmac} from './donations.js';
 const prefix='temple:live:v1:';
 const purposes=['General Seva'];
@@ -12,11 +13,12 @@ export function liveSettings(e=process.env){
  e={...e,DONATION_REDIS_URL:e.DONATION_REDIS_URL||e.UPSTASH_REDIS_REST_URL||e.KV_REST_API_URL,DONATION_REDIS_TOKEN:e.DONATION_REDIS_TOKEN||e.UPSTASH_REDIS_REST_TOKEN||e.KV_REST_API_TOKEN};
  return e.VERCEL_ENV==='production'&&e.DONATION_MODE==='live'&&e.DONATION_LIVE_ENABLED==='true'&&
  e.RAZORPAY_LIVE_KEY_ID?.startsWith('rzp_live_')&&e.RAZORPAY_LIVE_KEY_SECRET&&
- e.RAZORPAY_WEBHOOK_SECRET?.length>=32&&e.DONATION_REDIS_URL?.startsWith('https://')&&e.DONATION_REDIS_TOKEN&&
+ e.RAZORPAY_WEBHOOK_SECRET?.length>=32&&(e.DONATION_MONGODB_URI?.startsWith('mongodb+srv://')||(e.DONATION_REDIS_URL?.startsWith('https://')&&e.DONATION_REDIS_TOKEN))&&
  e.DONATION_LIVE_DOMESTIC_CONFIRMED==='true'?e:null;
 }
 export function liveServices(e){
  const gateway=new Razorpay({key_id:e.RAZORPAY_LIVE_KEY_ID,key_secret:e.RAZORPAY_LIVE_KEY_SECRET});
+ if(e.DONATION_MONGODB_URI?.startsWith('mongodb+srv://'))return {gateway,command:mongoStorage(e.DONATION_MONGODB_URI)};
  async function command(...args){
   const r=await fetch(e.DONATION_REDIS_URL,{method:'POST',headers:{Authorization:'Bearer '+e.DONATION_REDIS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(4000)});
   if(!r.ok)throw Error('Storage unavailable');const j=await r.json();if(j.error)throw Error('Storage error');return j.result;
