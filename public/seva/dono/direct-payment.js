@@ -10,6 +10,7 @@ let scriptPromise,active=false,checking=false,pollTimer,polls=0,last,checkoutAct
 const nativeApp=/TempleSeva\/\d+/i.test(w.navigator?.userAgent||'');
 let nativeSession,nativeTimer,nativeRunning=false,nativeCount=0,nativeGeneration=0;
 const sdkApp=/TempleNative\/18\b/i.test(w.navigator?.userAgent||'');
+const hybridApp=/TempleSeva\/20\b/i.test(w.navigator?.userAgent||'');
 let sdkCallback;
 // Browser session marker enables recovery UX only.
 let appTab=false;
@@ -83,13 +84,14 @@ async function start(raw,purpose,method='upi'){
  let amount;try{amount=paise(raw);if(!purposes.includes(purpose))throw Error('purpose');}catch{display('invalid');return;}
  active=true;stopNative();nativeSession=undefined;stopPoll();polls=0;display('loading',{amount,purpose});
  try{
-  if(!sdkApp)await load();
+  if(!sdkApp&&!hybridApp)await load();
   let t=w.localStorage.getItem(key);
   if(t){const previous=await post({action:'status',token:t});last=previous;if(terminal(previous.state)&&previous.amount===amount&&previous.purpose===purpose&&w.localStorage.getItem(seen)!==t){show(previous);return;}if(terminal(previous.state)||(previous.state!=='ready'&&(previous.amount!==amount||previous.purpose!==purpose))){archive(t,previous);t=null;}else if(previous.state!=='ready'&&!previous.canRetry){show(previous);schedule();return;}}
   if(!t){t=token();w.localStorage.setItem(key,t);}
   const order=await post({action:'create',amount,currency:'INR',purpose,domestic:true,consent:true,token:t});
   last=order;if(terminal(order.state)){show(order);return;}
   if(order.amount!==amount||order.purpose!==purpose||!order.canRetry||!/^order_[A-Za-z0-9]+$/.test(order.orderId||'')||!/^rzp_live_/.test(order.key||'')){show(order);schedule();return;}
+  if(hybridApp){display('pending',order);w.location.assign('/seva/dono/handoff.html#'+t+'.'+(method==='upi'?'upi':'all'));return;}
   let settled=false,dismissed=false;checkoutActive=true;const p=panel();p.hidden=true;
   const options={key:order.key,order_id:order.orderId,amount:order.amount,currency:'INR',name:'LOK CHARITABLE TRUST',description:order.purpose,theme:{color:'#793217'},retry:{enabled:false},modal:{ondismiss:()=>{if(settled||dismissed)return;dismissed=true;checkoutActive=false;nativeSession=undefined;stopPoll();if(nativeApp){display('pending',order);nativeReturn();}else if(appTab){display('pending',order);void recoverTab();schedule();}else{archive(t,order);display('cancelled',order);}}},handler:async result=>{if(dismissed||w.localStorage.getItem(key)!==t){try{await post({action:'verify',token:t,orderId:result.razorpay_order_id,paymentId:result.razorpay_payment_id,signature:result.razorpay_signature});}catch{}return;}settled=true;checkoutActive=false;nativeSession=undefined;stopNative();checking=true;display('loading',order);try{show(await post({action:'verify',token:t,orderId:result.razorpay_order_id,paymentId:result.razorpay_payment_id,signature:result.razorpay_signature}));}catch{display('error',order);}finally{checking=false;schedule();}}};
   const userAgent=w.navigator?.userAgent||'';
