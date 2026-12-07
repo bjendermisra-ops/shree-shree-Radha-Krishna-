@@ -124,8 +124,8 @@ export async function liveStatus(s,r,input={}){
 export async function liveHandler(req,res,e){
  res.setHeader('Cache-Control','no-store');
  if(req.method==='GET'){
-  try{const s=liveServices(e);if(await s.command('PING')!=='PONG')throw Error('Storage unavailable');return res.json({mode:'live'});}
-  catch{return res.status(503).json({state:'unavailable'});}
+  const {ready}=await readiness(e);
+  return ready ? res.json({mode:'live'}) : res.status(503).json({state:'unavailable'});
  }
  if(req.method!=='POST')return res.status(405).end();
  if(req.headers.origin!==origin||!/^application\/json\b/.test(req.headers['content-type']||''))return res.status(403).end();
@@ -134,7 +134,11 @@ export async function liveHandler(req,res,e){
   if(!['create','status','verify'].includes(input.action))throw new RequestError(400,'Invalid action');
   await limit(s,'global',240);await limit(s,receipt,15);
   let r=await read(s,key(receipt));
-  if(input.action==='create')r=await reserve(s,input);
+  if(input.action==='create'){
+   if(!r && !(await readiness(e)).ready)
+    return res.status(503).json({state:'checkout_unavailable'});
+   r=await reserve(s,input);
+  }
   if(!r)return res.json({state:'ready'});
   const result=await liveStatus(s,r,{...input,secret:e.RAZORPAY_LIVE_KEY_SECRET});
   return res.json({...result,...(input.action==='create'&&result.canRetry?{key:e.RAZORPAY_LIVE_KEY_ID}:{})});
