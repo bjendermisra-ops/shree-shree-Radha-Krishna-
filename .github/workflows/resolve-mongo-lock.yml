@@ -1,0 +1,18 @@
+name: Resolve MongoDB dependency lock
+on:
+  push:
+    branches: ['design/donation-mongo-lock']
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --package-lock-only --ignore-scripts --save-exact mongodb@6.21.0
+      - name: Print dependency lock delta
+        run: |
+          node --input-type=module -e "import fs from 'node:fs'; import {execFileSync} from 'node:child_process'; const old=JSON.parse(execFileSync('git',['show','HEAD:package-lock.json'],{encoding:'utf8'})); const now=JSON.parse(fs.readFileSync('package-lock.json')); const delta=Object.fromEntries(Object.entries(now.packages).filter(([k,v])=>JSON.stringify(v)!==JSON.stringify(old.packages[k]))); console.log('LOCK_DELTA='+JSON.stringify({packages:delta,removed:Object.keys(old.packages).filter(k=>!(k in now.packages))}));"
