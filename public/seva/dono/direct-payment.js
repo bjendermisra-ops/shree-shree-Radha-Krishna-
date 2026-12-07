@@ -1,11 +1,12 @@
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory;else root.TemplePay=factory(root);})(typeof window!=='undefined'?window:globalThis,function(w){
 'use strict';
-const purposes=['General Seva','Granth Daan','Gau Seva','Mandir Seva','Temple Development'], key='temple-seva-live-attempt', seen='temple-seva-live-acknowledged';
+const linkApp=/TempleSeva\/21\b/i.test(w.navigator?.userAgent||'');
+const purposes=['General Seva','Granth Daan','Gau Seva','Mandir Seva','Temple Development'], key=linkApp?'temple-seva-link-v21-attempt':'temple-seva-live-attempt', seen=linkApp?'temple-seva-link-v21-acknowledged':'temple-seva-live-acknowledged';
 const terminal=s=>['confirmed','refunded','partially refunded'].includes(s);
 function paise(raw){const value=String(raw).trim();if(!/^\d{1,6}(\.\d{1,2})?$/.test(value))throw Error('amount');const p=Math.round(Number(value)*100);if(p<100||p>10000000)throw Error('amount');return p;}
 function format(p){return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(p/100);}
 function token(){return Array.from(w.crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');}
-async function post(body){const r=await w.fetch('/api/donations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(20000)});const result=await r.json();if(!r.ok)throw Error(result.state==='checkout_unavailable'?'unavailable':'request');return result;}
+async function post(body){const r=await w.fetch(linkApp?'/api/donation-links':'/api/donations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(20000)});const result=await r.json();if(!r.ok)throw Error(result.state==='checkout_unavailable'?'unavailable':'request');return result;}
 let scriptPromise,active=false,checking=false,pollTimer,polls=0,last,checkoutActive=false;
 const nativeApp=/TempleSeva\/\d+/i.test(w.navigator?.userAgent||'');
 let nativeSession,nativeTimer,nativeRunning=false,nativeCount=0,nativeGeneration=0;
@@ -48,13 +49,14 @@ function button(parent,label,fn){const b=w.document.createElement('button');b.ty
 function display(code,result){const p=panel(),d=lang();p.hidden=false;p.replaceChildren();const h=w.document.createElement('strong');h.textContent=d[code]||d.pending;h.style.fontSize='17px';p.append(h);if(result?.amount){const amount=w.document.createElement('p');amount.textContent=format(result.amount)+' · '+(result.purpose||'');p.append(amount);}if(result?.reference){const ref=w.document.createElement('p');ref.textContent=result.reference;p.append(ref);}if(code==='loading')return;
  const current=w.localStorage.getItem(key);
  if(code==='cancelled')button(p,d.new,()=>{p.hidden=true;});
- if(code!=='cancelled' && current && (result || code==='error')){
+ if(code!=='cancelled' && current && (result || code==='error') && (!linkApp||terminal(result?.state)||['expired','cancelled'].includes(result?.state))){
   button(p,d.new,()=>{
    if(active||checking||checkoutActive)return;
    archive(current,result);stopPoll();last=undefined;p.hidden=true;
   });
  }
  if(current)button(p,d.check,()=>void check(true));
+ if(linkApp&&current&&result?.canRetry&&validHosted(result.shortUrl))button(p,d.retry,()=>w.location.assign(result.shortUrl));
  const entries=JSON.parse(w.localStorage.getItem(key+'-history')||'[]');
  if(entries.length){
   const details=w.document.createElement('details'),summary=w.document.createElement('summary');
@@ -75,11 +77,14 @@ function display(code,result){const p=panel(),d=lang();p.hidden=false;p.replaceC
  if(result?.acknowledgement){const receipt=w.document.createElement('p');receipt.textContent=result.acknowledgement;p.append(receipt);}
  if(code!=='cancelled')button(p,d.close,()=>{stopPoll();p.hidden=true;});
 }
-function show(r){last=r;if(terminal(r.state)){w.localStorage.setItem(seen,w.localStorage.getItem(key)||'');display(r.state==='confirmed'?'confirmed':r.state==='refunded'?'refunded':'partial',r);stopPoll();}else if(r.state==='ready'){display('ready');stopPoll();}else display(r.state==='failed'?'failed':r.canRetry?'unpaid':'pending',r);}
+function show(r){last=r;if(linkApp&&['expired','cancelled'].includes(r.state)){display('cancelled',r);archive(w.localStorage.getItem(key),r);stopPoll();return;}if(terminal(r.state)){w.localStorage.setItem(seen,w.localStorage.getItem(key)||'');display(r.state==='confirmed'?'confirmed':r.state==='refunded'?'refunded':'partial',r);stopPoll();}else if(r.state==='ready'){display('ready');stopPoll();}else display(r.state==='failed'?'failed':r.canRetry?'unpaid':'pending',r);}
 function stopPoll(){w.clearTimeout(pollTimer);pollTimer=undefined;}
 function schedule(){stopPoll();if(polls>=6||terminal(last?.state))return;pollTimer=w.setTimeout(async()=>{polls++;await check(false);if(!terminal(last?.state)&&last?.state!=='ready')schedule();},Math.min(30000,4000*2**polls));}
 async function check(manual=false){if(active||checking||checkoutActive)return;checking=true;try{const t=w.localStorage.getItem(key);if(!t){if(manual)display('ready');return;}const r=await post({action:'status',token:t});if(manual||terminal(r.state)||r.state!==last?.state)show(r);else last=r;}catch{if(manual)display('error',last);}finally{checking=false;}}
+function validHosted(url){try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['rzp.io','razorpay.com','pages.razorpay.com','pay.razorpay.com'].includes(u.hostname)&&!u.search&&!u.hash&&/^\/[A-Za-z0-9/_-]+$/.test(u.pathname);}catch{return false;}}
+async function startLink(raw,purpose,method){if(active||checking)return;let amount;try{amount=paise(raw);if(!purposes.includes(purpose))throw Error('purpose');}catch{display('invalid');return;}active=true;stopNative();stopPoll();try{let t=w.localStorage.getItem(key);if(t){const old=await post({action:'status',token:t});last=old;if(terminal(old.state)&&w.localStorage.getItem(seen)!==t){show(old);return;}if(terminal(old.state)||['expired','cancelled'].includes(old.state)){archive(t,old);t=null;}else if(old.state!=='ready'){if(old.amount===amount&&old.purpose===purpose&&old.canRetry&&validHosted(old.shortUrl)){w.location.assign(old.shortUrl);return;}show(old);return;}}if(!t){t=token();w.localStorage.setItem(key,t);}const r=await post({action:'create',token:t,amount,purpose,currency:'INR',domestic:true,consent:true,method:method==='upi'?'upi':'all'});last=r;if(r.amount===amount&&r.purpose===purpose&&r.canRetry&&validHosted(r.shortUrl)){w.location.assign(r.shortUrl);return;}show(r);}catch(e){display(e.message==='unavailable'?'unavailable':'error',last);}finally{active=false;}}
 async function start(raw,purpose,method='upi'){
+ if(linkApp)return startLink(raw,purpose,method);
  if(active||checking||checkoutActive)return;
  let amount;try{amount=paise(raw);if(!purposes.includes(purpose))throw Error('purpose');}catch{display('invalid');return;}
  active=true;stopNative();nativeSession=undefined;stopPoll();polls=0;display('loading',{amount,purpose});
