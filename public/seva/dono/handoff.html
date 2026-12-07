@@ -6,14 +6,14 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id), status=$('status'), pay=$('pay'), check=$('check'), back=$('back'), ref=$('reference'), amount=$('amount');
 const allowed=['General Seva','Granth Daan','Gau Seva','Mandir Seva','Temple Development'];
-const sk='temple-v20-handoff';let token='',method='upi',current=null,busy=false,opened=false,checkout=null,timer,tries=0,returnAttempted=false,scriptPromise;
+const sk='temple-v20-handoff';let token='',method='upi',current=null,busy=false,opened=false,checkout=null,timer,tries=0,returnAttempted=false,scriptPromise,closeForStatus;
 try{const m=location.hash.match(/^#([a-f0-9]{64})\.(upi|all)$/);if(m){token=m[1];method=m[2];sessionStorage.setItem(sk,JSON.stringify({token,method}));history.replaceState(null,'',location.pathname);}else{const saved=JSON.parse(sessionStorage.getItem(sk)||'null');if(saved){token=saved.token;method=saved.method;}}}catch{}
 const terminal=s=>['confirmed','refunded','partially refunded'].includes(s);
 const valid=r=>Number.isSafeInteger(r.amount)&&r.amount>=100&&r.amount<=10000000&&allowed.includes(r.purpose)&&/^order_[A-Za-z0-9]+$/.test(r.orderId||'');
 const fmt=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(n/100);
 async function post(body){const res=await fetch('/api/donations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,token}),cache:'no-store',signal:AbortSignal.timeout(20000)});if(!res.ok)throw Error('request');return res.json();}
 function stop(){clearTimeout(timer);timer=undefined;}
-function schedule(){stop();if(++tries<=5&&!terminal(current?.state))timer=setTimeout(()=>void refresh(false),Math.min(15000,4000*tries));}
+function schedule(){stop();if(++tries<=5&&!terminal(current?.state))timer=setTimeout(()=>void refresh(true),Math.min(15000,4000*tries));}
 function show(r){current=r; if(Number.isSafeInteger(r.amount)){amount.hidden=false;amount.textContent=fmt(r.amount);$('purpose').textContent=r.purpose||'Temple donation';}ref.hidden=!r.reference;ref.textContent=r.reference?'Payment reference: '+r.reference:'';pay.hidden=true;
 if(terminal(r.state)){stop();status.textContent=r.state==='confirmed'?'Payment verified successfully. Return to the app.':r.state==='refunded'?'Payment refunded.':'Payment partially refunded.';return;}
 if(r.state==='failed'){status.textContent='Payment failed. No successful payment has been confirmed. Return to the app or try again.';pay.hidden=!r.canRetry;return;}
@@ -21,16 +21,16 @@ if(r.state==='ready'){status.textContent='This order was not found. Return to th
 status.textContent=r.canRetry?'Your donation is ready. Continue to secure payment.':'Payment confirmation pending. Check status before paying again.';pay.hidden=!r.canRetry||!valid(r);
 }
 function returnToApp(){if(returnAttempted)return;returnAttempted=true;try{location.href=back.href;}catch{}}
-async function refresh(autoReturn){if(busy||opened)return;busy=true;check.disabled=true;pay.disabled=true;try{const r=await post({action:'status'});show(r);if(autoReturn&&(terminal(r.state)||r.state==='failed'))returnToApp();else if(!terminal(r.state)&&!r.canRetry&&r.state!=='ready')schedule();}catch{status.textContent='Could not verify payment. Check status before paying again.';pay.hidden=true;}finally{busy=false;check.disabled=false;pay.disabled=false;}}
+async function refresh(autoReturn){if(busy)return;busy=true;check.disabled=true;pay.disabled=true;try{const r=await post({action:'status'});if(opened){if(!terminal(r.state)&&r.state!=='failed'){if(autoReturn)schedule();return;}if(closeForStatus)closeForStatus();}show(r);if(autoReturn&&(terminal(r.state)||r.state==='failed'))returnToApp();else if(!terminal(r.state)&&!r.canRetry&&r.state!=='ready')schedule();}catch{status.textContent='Could not verify payment. Check status before paying again.';pay.hidden=true;}finally{busy=false;check.disabled=false;pay.disabled=false;}}
 function load(){if(window.Razorpay)return Promise.resolve();if(!scriptPromise)scriptPromise=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://checkout.razorpay.com/v1/checkout.js';s.onload=()=>window.Razorpay?ok():no(Error('checkout'));s.onerror=()=>{scriptPromise=undefined;no(Error('checkout'));};document.head.append(s);});return scriptPromise;}
 async function open(){if(busy||opened||!valid(current||{})||!current.canRetry)return;busy=true;stop();pay.disabled=true;check.disabled=true;status.textContent='Opening Razorpay…';try{await load();const r=await post({action:'create',amount:current.amount,purpose:current.purpose,currency:'INR',domestic:true,consent:true});show(r);if(!valid(r)||!r.canRetry||!/^rzp_live_[A-Za-z0-9]+$/.test(r.key||''))return;
 let done=false;opened=true;pay.hidden=true;
-const release=()=>{if(done)return false;done=true;opened=false;checkout=null;return true;};
+const release=()=>{if(done)return false;done=true;opened=false;checkout=null;closeForStatus=undefined;return true;};
 const options={key:r.key,order_id:r.orderId,amount:r.amount,currency:'INR',name:'LOK CHARITABLE TRUST',description:r.purpose,theme:{color:'#793217'},retry:{enabled:false},modal:{ondismiss:()=>{if(!release())return;tries=0;void refresh(true);}},handler:async data=>{if(!release())return;busy=true;status.textContent='Verifying payment…';try{const verified=await post({action:'verify',orderId:data.razorpay_order_id,paymentId:data.razorpay_payment_id,signature:data.razorpay_signature});show(verified);if(terminal(verified.state)||verified.state==='failed')returnToApp();else{tries=0;schedule();}}catch{status.textContent='Payment not yet verified. Check status before retrying.';tries=0;schedule();}finally{busy=false;}}};
 if(method==='upi')options.config={display:{blocks:{upi:{name:'Pay using UPI',instruments:[{method:'upi'}]}},sequence:['block.upi'],preferences:{show_default_blocks:true}}};
-checkout=new Razorpay(options);checkout.on('payment.failed',()=>{if(!release())return;tries=0;void refresh(true);});checkout.open();
+checkout=new Razorpay(options);closeForStatus=()=>{const c=checkout;if(release()&&c&&typeof c.close==='function')try{c.close();}catch{}};checkout.on('payment.failed',()=>{if(closeForStatus)closeForStatus();else if(!release())return;tries=0;void refresh(true);});checkout.open();
 }catch{opened=false;checkout=null;status.textContent='Checkout could not open. Check status before trying again.';pay.hidden=false;}finally{busy=false;pay.disabled=false;check.disabled=false;}}
-check.addEventListener('click',()=>{tries=0;void refresh(false);});pay.addEventListener('click',()=>void open());document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!opened){tries=0;void refresh(true);}});
+check.addEventListener('click',()=>{tries=0;void refresh(false);});pay.addEventListener('click',()=>void open());document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){tries=0;void refresh(true);}});
 if(!/^[a-f0-9]{64}$/.test(token)||!['upi','all'].includes(method)){status.textContent='Invalid or expired checkout. Return to the app.';check.disabled=true;return;}
 (async()=>{await refresh(false);if(current?.canRetry&&valid(current))await open();})();
 })();
