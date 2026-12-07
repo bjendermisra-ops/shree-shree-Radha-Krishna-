@@ -73,3 +73,6 @@ console.log('PASS: 9 complete localized articles, BlogPosting author/language, a
 
 for(const file of ['index','pay','granth-daan','seva-gau','seva-mandir','temple-development']){const html=readFileSync('dist/seva/dono/'+file+'.html','utf8');assert(!/upi:\/\/pay|intent:\/\/#Intent/.test(html),file+': legacy payment');if(!['index','pay'].includes(file)){assert(html.includes('action="/donate"'));assert(html.includes('name="purpose"'));assert(html.includes('name="amount"'));assert(html.includes('value="upi"'));}}
 assert(existsSync('dist/seva/dono/temple-runtime.js'));console.log('PASS all six integrated seva pages and central checkout links');
+
+for(const file of ['pay','granth-daan','seva-gau','seva-mandir','temple-development'])assert(readFileSync('dist/seva/dono/'+file+'.html','utf8').includes('/seva/dono/direct-payment.js'),file+': direct checkout missing');
+assert(readFileSync('dist/seva/dono/temple-runtime.js','utf8').includes('window.TemplePay.start'));console.log('PASS direct checkout script on all payment pages');
