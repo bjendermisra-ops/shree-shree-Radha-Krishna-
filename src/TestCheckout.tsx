@@ -5,7 +5,7 @@ import {Heart,Flower2,BookOpen,HandHeart,Landmark,ShieldCheck,CheckCircle2,Alert
 type Result={state:string;orderId?:string;reference?:string;acknowledgement?:string;key?:string;amount?:number;purpose?:string;paymentMethod?:string;paidAt?:number;refundedAmount?:number;canRetry?:boolean};
 type Checkout={open():void;on(event:string,fn:()=>void):void};
 type CheckoutWindow=Window & {Razorpay?:new(options:Record<string,unknown>)=>Checkout};
-const storageKey=(mode:string)=>'temple-'+mode+'-attempt';
+const storageKey=(mode:string)=>'temple-main-'+mode+'-attempt';
 function storage(mode:string){return mode==='live'?localStorage:sessionStorage;}
 type PastAttempt={token:string;amount?:number;purpose?:string};
 function pastAttempts(mode:string):PastAttempt[]{

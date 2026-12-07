@@ -1,6 +1,6 @@
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory;else root.TemplePay=factory(root);})(typeof window!=='undefined'?window:globalThis,function(w){
 'use strict';
-const purposes=['General Seva','Granth Daan','Gau Seva','Mandir Seva','Temple Development'], key='temple-live-attempt', seen='temple-live-acknowledged';
+const purposes=['General Seva','Granth Daan','Gau Seva','Mandir Seva','Temple Development'], key='temple-seva-live-attempt', seen='temple-seva-live-acknowledged';
 const terminal=s=>['confirmed','refunded','partially refunded'].includes(s);
 function paise(raw){const value=String(raw).trim();if(!/^\d{1,6}(\.\d{1,2})?$/.test(value))throw Error('amount');const p=Math.round(Number(value)*100);if(p<100||p>10000000)throw Error('amount');return p;}
 function format(p){return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(p/100);}
@@ -32,8 +32,24 @@ function display(code,result){const p=panel(),d=lang();p.hidden=false;p.replaceC
   });
  }
  if(current)button(p,d.check,()=>void check(true));
- const a=w.document.createElement('a');a.href='/donate#checkout';a.textContent=terminal(result?.state)?d.receipt:d.history;
- a.style.cssText='display:inline-block;padding:12px 0;color:#793217;text-decoration:underline';p.append(a);
+ const entries=JSON.parse(w.localStorage.getItem(key+'-history')||'[]');
+ if(entries.length){
+  const details=w.document.createElement('details'),summary=w.document.createElement('summary');
+  summary.textContent=d.history;details.append(summary);
+  for(const entry of entries){
+   button(details,[entry.amount?format(entry.amount):'',entry.purpose,d.check].filter(Boolean).join(' · '),async()=>{
+    output.textContent=d.loading;
+    try{
+     const r=await post({action:'status',token:entry.token});
+     const label={confirmed:d.confirmed,failed:d.failed,refunded:d.refunded,'partially refunded':d.partial,ready:d.ready}[r.state]||(r.canRetry?d.unpaid:d.pending);
+     output.textContent=[label,r.amount?format(r.amount):'',r.reference,r.acknowledgement].filter(Boolean).join(' · ');
+    }catch{output.textContent=d.error;}
+   });
+   const output=w.document.createElement('p');output.setAttribute('role','status');details.append(output);
+  }
+  p.append(details);
+ }
+ if(result?.acknowledgement){const receipt=w.document.createElement('p');receipt.textContent=result.acknowledgement;p.append(receipt);}
  if(code!=='cancelled')button(p,d.close,()=>{stopPoll();p.hidden=true;});
 }
 function show(r){last=r;if(terminal(r.state)){w.localStorage.setItem(seen,w.localStorage.getItem(key)||'');display(r.state==='confirmed'?'confirmed':r.state==='refunded'?'refunded':'partial',r);stopPoll();}else if(r.state==='ready'){display('ready');stopPoll();}else display(r.state==='failed'?'failed':r.canRetry?'unpaid':'pending',r);}

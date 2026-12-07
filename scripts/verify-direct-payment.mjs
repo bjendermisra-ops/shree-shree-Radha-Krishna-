@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';import vm from 'node:vm';import {readFileSync} from 'node:fs';
 const src=readFileSync('public/seva/dono/direct-payment.js','utf8'),module={exports:{}};vm.runInNewContext(src,{module,Intl,AbortSignal,Uint8Array});
-function harness(previous){const store=new Map(),calls=[],nodes=new Map();if(previous)store.set('temple-live-attempt','a'.repeat(64));let options,opened=0;
+function harness(previous){const store=new Map(),calls=[],nodes=new Map();if(previous)store.set('temple-seva-live-attempt','a'.repeat(64));let options,opened=0;
 const node=()=>({style:{},hidden:false,children:[],setAttribute(){},append(...x){this.children.push(...x)},replaceChildren(){this.children=[]},addEventListener(){}});
 const doc={documentElement:{lang:'en'},getElementById:id=>nodes.get(id),createElement:()=>node(),body:{append(p){nodes.set(p.id,p)}},head:{append(){}}};
 const w={document:doc,localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},crypto:{getRandomValues:a=>a.fill(7)},fetch:async(url,o)=>{const b=JSON.parse(o.body);calls.push(b);return {ok:true,json:async()=>b.action==='status'?(previous||{state:'ready'}):b.action==='verify'?{state:'confirmed',amount:28000,purpose:'Granth Daan',reference:'pay_mock'}:{state:'pending',amount:b.amount,purpose:b.purpose,orderId:'order_mock',key:'rzp_live_mock',canRetry:true}}},Razorpay:class{constructor(o){options=o;}on(){}open(){opened++;}},setTimeout:()=>0,clearTimeout(){}};
@@ -8,9 +8,16 @@ return {store,api:module.exports(w),calls,get options(){return options},get open
 for(const [purpose,amount] of [['Granth Daan','280'],['Gau Seva','501'],['Mandir Seva','201'],['Temple Development','1001'],['General Seva','1']]){const h=harness();await h.api.start(amount,purpose);assert.equal(h.opened,1);assert.equal(h.calls[0].action,'create');assert.equal(h.options.amount,Number(amount)*100);assert.equal(h.options.order_id,'order_mock');assert.equal(h.calls[0].purpose,purpose);await h.api.start(amount,purpose);assert.equal(h.opened,1);await h.options.handler({razorpay_order_id:'order_mock',razorpay_payment_id:'pay_mock',razorpay_signature:'fixture'});assert.equal(h.calls.at(-1).action,'verify');}
 const conflict=harness({state:'pending',amount:50100,purpose:'Gau Seva',canRetry:true});await conflict.api.start('280','Granth Daan');assert.equal(conflict.opened,1);assert.equal(conflict.options.amount,28000);
 assert.notEqual(conflict.calls[0].token,conflict.calls[1].token);
-const archived=()=>JSON.parse(conflict.store.get('temple-live-attempt-history'));
+const archived=()=>JSON.parse(conflict.store.get('temple-seva-live-attempt-history'));
 assert.equal(archived()[0].purpose,'Gau Seva');
 conflict.options.modal.ondismiss();
-assert.equal(conflict.store.has('temple-live-attempt'),false);assert.equal(archived()[0].amount,28000);
+assert.equal(conflict.store.has('temple-seva-live-attempt'),false);assert.equal(archived()[0].amount,28000);
 await conflict.api.start('320','Granth Daan');assert.equal(conflict.options.amount,32000);assert.equal(conflict.opened,2);
 const invalid=harness();await invalid.api.start('100001','General Seva');assert.equal(invalid.calls.length,0);assert.throws(()=>invalid.api.paise('1.999'));assert.equal(invalid.api.paise('280'),28000);console.log('PASS direct checkout: five seva amounts, one order per click, signature verification handoff, existing attempt conflict, limits');
+
+const isolated=harness();
+for(const key of ['temple-main-live-attempt','temple-live-attempt'])isolated.store.set(key,'b'.repeat(64));
+await isolated.api.start('280','Granth Daan');
+assert.deepEqual(isolated.calls.map(c=>c.action),['create']);
+assert.equal(isolated.store.get('temple-main-live-attempt'),'b'.repeat(64));
+console.log('PASS independent main and seva checkout attempts');

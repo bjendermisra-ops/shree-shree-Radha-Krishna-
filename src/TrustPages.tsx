@@ -15,7 +15,7 @@ export function TrustContact({lang}:{lang:Lang}){
 export function TrustPage({path,lang}:{path:string;lang:Lang}){
  const p=policies[path],i=languageIndex[lang];
  return <article className="wrap reading-width surface legal trust-page" id="donation-policies"><h1>{p.title[i]}</h1>
- {path==='/donate'&&<><p><a href="/seva/dono/">{['Explore all seva donation pages →','सभी सेवा दान पृष्ठ देखें →','सर्व सेवा देणगी पृष्ठे पहा →'][i]}</a></p><TestCheckout/></>}
+ {path==='/donate'&&<TestCheckout/>}
  {p.paragraphs.map((t,n)=><p key={n}>{t[i]}</p>)}
  {path==='/privacy-policy'&&<p><a href="https://razorpay.com/privacy-policy/">Razorpay · {p.title[i]}</a></p>}
  <TrustContact lang={lang}/><p><small>{['Effective and last updated','लागू और अंतिम संशोधन','लागू व अंतिम सुधारणा'][i]} · 03/12/2026</small></p><TrustLinks lang={lang}/></article>;
