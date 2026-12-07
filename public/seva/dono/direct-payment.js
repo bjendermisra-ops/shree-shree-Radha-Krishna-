@@ -7,6 +7,12 @@ function format(p){return new Intl.NumberFormat('en-IN',{style:'currency',curren
 function token(){return Array.from(w.crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');}
 async function post(body){const r=await w.fetch('/api/donations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(20000)});const result=await r.json();if(!r.ok)throw Error(result.state==='checkout_unavailable'?'unavailable':'request');return result;}
 let scriptPromise,active=false,checking=false,pollTimer,polls=0,last,checkoutActive=false;
+const nativeApp=/TempleSeva\/\d+/i.test(w.navigator?.userAgent||'');
+let nativeSession,nativeTimer,nativeRunning=false,nativeCount=0,nativeGeneration=0;
+function stopNative(){nativeGeneration++;w.clearTimeout(nativeTimer);nativeTimer=undefined;nativeCount=0;}
+function nativeReturn(){if(!nativeApp)return;stopNative();const generation=nativeGeneration;const t=w.localStorage.getItem(key);if(!t){void check(true);return;}
+ const tick=async()=>{if(generation!==nativeGeneration||w.localStorage.getItem(key)!==t)return;if(active||checking||nativeRunning){nativeTimer=w.setTimeout(tick,1000);return;}nativeRunning=true;try{const r=await post({action:'status',token:t});if(generation!==nativeGeneration||w.localStorage.getItem(key)!==t)return;last=r;if(terminal(r.state)){if(nativeSession?.token===t)nativeSession.finish(r);else show(r);stopNative();return;}if(!checkoutActive)show(r);}catch{if(!checkoutActive&&nativeCount===7)display('error',last);}finally{nativeRunning=false;}if(generation===nativeGeneration&&++nativeCount<8)nativeTimer=w.setTimeout(tick,Math.min(15000,3000*nativeCount));};void tick();
+}
 function load(){if(w.Razorpay)return Promise.resolve();if(!scriptPromise)scriptPromise=new Promise((resolve,reject)=>{const s=w.document.createElement('script');s.src='https://checkout.razorpay.com/v1/checkout.js';s.async=true;const fail=()=>{w.clearTimeout(timer);s.remove();scriptPromise=undefined;reject(Error('checkout'));};const timer=w.setTimeout(fail,15000);s.onload=()=>{w.clearTimeout(timer);if(w.Razorpay)resolve();else fail();};s.onerror=fail;w.document.head.append(s);});return scriptPromise;}
 const strings={
 en:{unavailable:'Online donations are temporarily unavailable. Please try again later.',loading:'Connecting to Razorpay…',pending:'Payment not yet confirmed. Check status before paying again.',cancelled:'Checkout closed. You can choose another donation.',unpaid:'No payment received for this order.',history:'Recent donations',failed:'Payment not confirmed. Check status before retrying.',confirmed:'Payment verified successfully',refunded:'Payment refunded',partial:'Payment partially refunded',error:'Could not verify payment. Do not pay again until status is checked.',conflict:'A different donation attempt already exists. Check or resume that attempt before paying again.',check:'Check payment status',receipt:'View verified acknowledgement',new:'Start another donation',retry:'Resume existing payment',ready:'No existing payment found.',invalid:'Enter ₹1 to ₹1,00,000 with up to two decimals.',close:'Close',policy:'By tapping a payment button, I confirm an eligible domestic INR donation and accept the donation policy and terms. Seva is a preference, not a guaranteed allocation.',pay:'Pay',other:'Other methods',large:'Contact temple'},
@@ -59,7 +65,7 @@ async function check(manual=false){if(active||checking||checkoutActive)return;ch
 async function start(raw,purpose,method='upi'){
  if(active||checking||checkoutActive)return;
  let amount;try{amount=paise(raw);if(!purposes.includes(purpose))throw Error('purpose');}catch{display('invalid');return;}
- active=true;stopPoll();polls=0;display('loading',{amount,purpose});
+ active=true;stopNative();nativeSession=undefined;stopPoll();polls=0;display('loading',{amount,purpose});
  try{
   await load();
   let t=w.localStorage.getItem(key);
@@ -69,12 +75,14 @@ async function start(raw,purpose,method='upi'){
   last=order;if(terminal(order.state)){show(order);return;}
   if(order.amount!==amount||order.purpose!==purpose||!order.canRetry||!/^order_[A-Za-z0-9]+$/.test(order.orderId||'')||!/^rzp_live_/.test(order.key||'')){show(order);schedule();return;}
   let settled=false,dismissed=false;checkoutActive=true;const p=panel();p.hidden=true;
-  const options={key:order.key,order_id:order.orderId,amount:order.amount,currency:'INR',name:'LOK CHARITABLE TRUST',description:order.purpose,theme:{color:'#793217'},retry:{enabled:false},modal:{ondismiss:()=>{if(settled||dismissed)return;dismissed=true;checkoutActive=false;archive(t,order);stopPoll();display('cancelled',order);}},handler:async result=>{if(dismissed||w.localStorage.getItem(key)!==t){try{await post({action:'verify',token:t,orderId:result.razorpay_order_id,paymentId:result.razorpay_payment_id,signature:result.razorpay_signature});}catch{}return;}settled=true;checkoutActive=false;checking=true;display('loading',order);try{show(await post({action:'verify',token:t,orderId:result.razorpay_order_id,paymentId:result.razorpay_payment_id,signature:result.razorpay_signature}));}catch{display('error',order);}finally{checking=false;schedule();}}};
+  const options={key:order.key,order_id:order.orderId,amount:order.amount,currency:'INR',name:'LOK CHARITABLE TRUST',description:order.purpose,theme:{color:'#793217'},retry:{enabled:false},modal:{ondismiss:()=>{if(settled||dismissed)return;dismissed=true;checkoutActive=false;nativeSession=undefined;stopPoll();if(nativeApp){display('pending',order);nativeReturn();}else{archive(t,order);display('cancelled',order);}}},handler:async result=>{if(dismissed||w.localStorage.getItem(key)!==t){try{await post({action:'verify',token:t,orderId:result.razorpay_order_id,paymentId:result.razorpay_payment_id,signature:result.razorpay_signature});}catch{}return;}settled=true;checkoutActive=false;nativeSession=undefined;stopNative();checking=true;display('loading',order);try{show(await post({action:'verify',token:t,orderId:result.razorpay_order_id,paymentId:result.razorpay_payment_id,signature:result.razorpay_signature}));}catch{display('error',order);}finally{checking=false;schedule();}}};
   const userAgent=w.navigator?.userAgent||'';
   if(/TempleSeva\/\d+/i.test(userAgent)||(/Android/i.test(userAgent)&&/;\s*wv\)/i.test(userAgent)))options.webview_intent=true;
   if(method==='upi')options.config={display:{blocks:{upi:{name:'Pay using UPI',instruments:[{method:'upi'}]}},sequence:['block.upi'],preferences:{show_default_blocks:true}}};
-  const checkout=new w.Razorpay(options);checkout.on('payment.failed',()=>{if(settled||dismissed)return;settled=true;checkoutActive=false;display('failed',order);});checkout.open();
- }catch(error){checkoutActive=false;if(error.message==='unavailable')display('unavailable',{amount,purpose});else{display('error',last);schedule();}}finally{active=false;}
+  const checkout=new w.Razorpay(options);
+  if(nativeApp)nativeSession={token:t,finish:r=>{if(settled||dismissed||w.localStorage.getItem(key)!==t)return;settled=true;checkoutActive=false;nativeSession=undefined;try{if(typeof checkout.close==='function')checkout.close();}catch{}show(r);}};
+  checkout.on('payment.failed',()=>{if(settled||dismissed)return;settled=true;checkoutActive=false;nativeSession=undefined;display('failed',order);if(nativeApp)nativeReturn();});checkout.open();
+ }catch(error){checkoutActive=false;nativeSession=undefined;if(error.message==='unavailable')display('unavailable',{amount,purpose});else{display('error',last);schedule();}}finally{active=false;}
 }
-return {start,check,load,paise,purposes,format};
+return {start,check,load,paise,purposes,format,nativeReturn};
 });
