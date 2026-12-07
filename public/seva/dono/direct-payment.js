@@ -9,6 +9,9 @@ async function post(body){const r=await w.fetch('/api/donations',{method:'POST',
 let scriptPromise,active=false,checking=false,pollTimer,polls=0,last,checkoutActive=false;
 const nativeApp=/TempleSeva\/\d+/i.test(w.navigator?.userAgent||'');
 let nativeSession,nativeTimer,nativeRunning=false,nativeCount=0,nativeGeneration=0;
+const sdkApp=/TempleNative\/18\b/i.test(w.navigator?.userAgent||'');
+let sdkCallback;
+function nativeResult(result){const callback=sdkCallback;sdkCallback=undefined;if(callback)callback(result);else nativeReturn();}
 function stopNative(){nativeGeneration++;w.clearTimeout(nativeTimer);nativeTimer=undefined;nativeCount=0;}
 function nativeReturn(){if(!nativeApp)return;stopNative();const generation=nativeGeneration;const t=w.localStorage.getItem(key);if(!t){void check(true);return;}
  const tick=async()=>{if(generation!==nativeGeneration||w.localStorage.getItem(key)!==t)return;if(active||checking||nativeRunning){nativeTimer=w.setTimeout(tick,1000);return;}nativeRunning=true;try{const r=await post({action:'status',token:t});if(generation!==nativeGeneration||w.localStorage.getItem(key)!==t)return;last=r;if(terminal(r.state)){if(nativeSession?.token===t)nativeSession.finish(r);else show(r);stopNative();return;}if(!checkoutActive)show(r);else if(nativeCount===7&&nativeSession?.token===t)nativeSession.finish(r);}catch{if(nativeCount===7){if(nativeSession?.token===t)nativeSession.recover();else if(!checkoutActive)display('error',last);}}finally{nativeRunning=false;}if(generation===nativeGeneration&&++nativeCount<8)nativeTimer=w.setTimeout(tick,Math.min(15000,3000*nativeCount));};void tick();
@@ -67,7 +70,7 @@ async function start(raw,purpose,method='upi'){
  let amount;try{amount=paise(raw);if(!purposes.includes(purpose))throw Error('purpose');}catch{display('invalid');return;}
  active=true;stopNative();nativeSession=undefined;stopPoll();polls=0;display('loading',{amount,purpose});
  try{
-  await load();
+  if(!sdkApp)await load();
   let t=w.localStorage.getItem(key);
   if(t){const previous=await post({action:'status',token:t});last=previous;if(terminal(previous.state)&&previous.amount===amount&&previous.purpose===purpose&&w.localStorage.getItem(seen)!==t){show(previous);return;}if(terminal(previous.state)||(previous.state!=='ready'&&(previous.amount!==amount||previous.purpose!==purpose))){archive(t,previous);t=null;}else if(previous.state!=='ready'&&!previous.canRetry){show(previous);schedule();return;}}
   if(!t){t=token();w.localStorage.setItem(key,t);}
@@ -79,10 +82,10 @@ async function start(raw,purpose,method='upi'){
   const userAgent=w.navigator?.userAgent||'';
   if(/TempleSeva\/\d+/i.test(userAgent)||(/Android/i.test(userAgent)&&/;\s*wv\)/i.test(userAgent)))options.webview_intent=true;
   if(method==='upi')options.config={display:{blocks:{upi:{name:'Pay using UPI',instruments:[{method:'upi'}]}},sequence:['block.upi'],preferences:{show_default_blocks:true}}};
-  const checkout=new w.Razorpay(options);
+  const checkout=sdkApp?{on(){},close(){sdkCallback=undefined;},open(){sdkCallback=result=>{if(result&&result.razorpay_order_id===order.orderId&&result.razorpay_payment_id&&result.razorpay_signature)void options.handler(result);else options.modal.ondismiss();};const query=['order='+encodeURIComponent(order.orderId),'key='+encodeURIComponent(order.key),'amount='+encodeURIComponent(order.amount),'purpose='+encodeURIComponent(order.purpose)].join('&');w.location.assign('/seva/dono/__native_checkout?'+query);}}:new w.Razorpay(options);
   if(nativeApp){const endNative=()=>{if(settled||dismissed||w.localStorage.getItem(key)!==t)return false;settled=true;checkoutActive=false;nativeSession=undefined;try{if(typeof checkout.close==='function')checkout.close();}catch{}return true;};nativeSession={token:t,finish:r=>{if(endNative())show(r);},recover:()=>{if(endNative())display('error',last);}};}
   checkout.on('payment.failed',()=>{if(settled||dismissed)return;settled=true;checkoutActive=false;nativeSession=undefined;display('failed',order);if(nativeApp)nativeReturn();});checkout.open();
  }catch(error){checkoutActive=false;nativeSession=undefined;if(error.message==='unavailable')display('unavailable',{amount,purpose});else{display('error',last);schedule();}}finally{active=false;}
 }
-return {start,check,load,paise,purposes,format,nativeReturn};
+return {start,check,load,paise,purposes,format,nativeReturn,nativeResult};
 });
