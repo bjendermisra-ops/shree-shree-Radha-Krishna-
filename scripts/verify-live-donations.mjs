@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import {liveSettings,reserve,liveStatus,liveWebhook} from '../server/live-donations.js';
+import {liveSettings,liveConfiguration,reserve,liveStatus,liveWebhook} from '../server/live-donations.js';
 const config={VERCEL_ENV:'production',DONATION_MODE:'live',DONATION_LIVE_ENABLED:'true',RAZORPAY_LIVE_KEY_ID:'rzp_live_fixture',RAZORPAY_LIVE_KEY_SECRET:'fixture',RAZORPAY_WEBHOOK_SECRET:'w'.repeat(40),DONATION_REDIS_URL:'https://example.test',DONATION_REDIS_TOKEN:'fixture',DONATION_LIVE_DOMESTIC_CONFIRMED:'true'};
 assert(liveSettings(config));
+assert.equal(liveConfiguration({...config,DONATION_LIVE_ENABLED:'false'}).enabled,false);
+assert.equal(liveConfiguration({...config,RAZORPAY_WEBHOOK_SECRET:'short'}).webhookStrong,false);
+assert.equal(liveConfiguration({...config,DONATION_LIVE_DOMESTIC_CONFIRMED:undefined}).domesticConfirmed,false);
 assert(liveSettings({...config,DONATION_REDIS_URL:undefined,DONATION_REDIS_TOKEN:undefined,DONATION_MONGODB_URI:'mongodb+srv://fixture.invalid/temple_donations'}));
 assert.equal(liveSettings({...config,DONATION_REDIS_URL:undefined,DONATION_REDIS_TOKEN:undefined,DONATION_MONGODB_URI:'http://fixture.invalid'}),null);
 assert(liveSettings({...config,DONATION_REDIS_URL:undefined,DONATION_REDIS_TOKEN:undefined,UPSTASH_REDIS_REST_URL:'https://example.test',UPSTASH_REDIS_REST_TOKEN:'fixture'}));for(const k of Object.keys(config)){assert.equal(liveSettings({...config,[k]:undefined}),null);}

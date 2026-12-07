@@ -16,6 +16,23 @@ export function liveSettings(e=process.env){
  e.RAZORPAY_WEBHOOK_SECRET?.length>=32&&(e.DONATION_MONGODB_URI?.startsWith('mongodb+srv://')||(e.DONATION_REDIS_URL?.startsWith('https://')&&e.DONATION_REDIS_TOKEN))&&
  e.DONATION_LIVE_DOMESTIC_CONFIRMED==='true'?e:null;
 }
+export function liveConfiguration(e=process.env){
+ const storage=Boolean(e.DONATION_MONGODB_URI?.startsWith('mongodb+srv://')||((e.DONATION_REDIS_URL||e.UPSTASH_REDIS_REST_URL||e.KV_REST_API_URL)?.startsWith('https://')&&(e.DONATION_REDIS_TOKEN||e.UPSTASH_REDIS_REST_TOKEN||e.KV_REST_API_TOKEN)));
+ return {liveMode:e.DONATION_MODE==='live',enabled:e.DONATION_LIVE_ENABLED==='true',credentials:Boolean(e.RAZORPAY_LIVE_KEY_ID?.startsWith('rzp_live_')&&e.RAZORPAY_LIVE_KEY_SECRET),webhookStrong:Boolean(e.RAZORPAY_WEBHOOK_SECRET?.length>=32),storage,domesticConfirmed:e.DONATION_LIVE_DOMESTIC_CONFIRMED==='true'};
+}
+let readinessCache;
+export async function readiness(e=process.env){
+ const now=Date.now();
+ if(readinessCache&&now-readinessCache.at<30000)return readinessCache.result;
+ const configuration=liveConfiguration(e);
+ const result=(async()=>{
+  const [database,provider]=await Promise.all([
+   (async()=>{if(!configuration.storage)return 'not_configured';try{const env={...e,DONATION_REDIS_URL:e.DONATION_REDIS_URL||e.UPSTASH_REDIS_REST_URL||e.KV_REST_API_URL,DONATION_REDIS_TOKEN:e.DONATION_REDIS_TOKEN||e.UPSTASH_REDIS_REST_TOKEN||e.KV_REST_API_TOKEN};const service=liveServices(env);return await service.command('PING')==='PONG'?'connected':'unavailable';}catch{return 'unavailable';}})(),
+   (async()=>{if(!configuration.credentials)return 'not_configured';try{const gateway=new Razorpay({key_id:e.RAZORPAY_LIVE_KEY_ID,key_secret:e.RAZORPAY_LIVE_KEY_SECRET});await gateway.orders.all({count:1});return 'connected';}catch{return 'unavailable';}})()
+  ]);
+  return {...configuration,database,provider,ready:Boolean(liveSettings(e))&&database==='connected'&&provider==='connected'};
+ })();readinessCache={at:now,result};return result;
+}
 export function liveServices(e){
  const gateway=new Razorpay({key_id:e.RAZORPAY_LIVE_KEY_ID,key_secret:e.RAZORPAY_LIVE_KEY_SECRET});
  if(e.DONATION_MONGODB_URI?.startsWith('mongodb+srv://'))return {gateway,command:mongoStorage(e.DONATION_MONGODB_URI)};
