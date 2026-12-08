@@ -1,3 +1,4 @@
+import {sendAcknowledgement} from '../server/donation-acknowledgement.js';
 import crypto from 'node:crypto';
 import {limit,purposes} from '../server/live-donations.js';
 import {mongoStorage} from '../server/mongo-donation-storage.js';
@@ -30,5 +31,5 @@ if(input.action==='logout'){res.setHeader('Set-Cookie',cookie+'=; Max-Age=0; Pat
 if(input.action==='session')return res.json({mode:'test',state:'authenticated'});
 const reference=ref(input.token);await limit(s,'demo-global',60);await limit(s,'demo:'+reference,15);
 if(input.action==='create'){const {r,l}=await reserve(s,input,call);return res.json(await status(s,r,l,call));}
-if(!['status','cancel'].includes(input.action))throw new RequestError(400,'Invalid action');const r=await read(s,recordKey(reference));if(!r)return res.json({mode:'test',state:'ready'});let l=await resolve(s,r,call);if(input.action==='cancel'&&l?.status==='created'&&Number(l.amount_paid)===0){try{await call('payment_links/'+l.id+'/cancel',{});}catch{}l=await resolve(s,r,call);}return res.json(await status(s,r,l,call));
+if(!['status','cancel','receipt'].includes(input.action))throw new RequestError(400,'Invalid action');const r=await read(s,recordKey(reference));if(!r)return res.json({mode:'test',state:'ready'});let l=await resolve(s,r,call);if(input.action==='cancel'&&l?.status==='created'&&Number(l.amount_paid)===0){try{await call('payment_links/'+l.id+'/cancel',{});}catch{}l=await resolve(s,r,call);}const result=await status(s,r,l,call);if(input.action==='receipt')return sendAcknowledgement(res,result,true);return res.json(result);
 }catch(err){const known=err instanceof RequestError;const state=known&&['test_provider_auth','test_provider_unavailable'].includes(err.message)?err.message:known&&err.status===429?'rate_limited':'unverified';console.warn('demo_request_failed',state,known?err.status:503);return res.status(known?err.status:503).json({state});}}
