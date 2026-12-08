@@ -12,7 +12,7 @@ const terminal=s=>['confirmed','refunded','partially refunded'].includes(s);
 function paise(raw){const value=String(raw).trim();if(!/^\d{1,6}(\.\d{1,2})?$/.test(value))throw Error('amount');const p=Math.round(Number(value)*100);if(p<100||p>10000000)throw Error('amount');return p;}
 function format(p){return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(p/100);}
 function token(){return Array.from(w.crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');}
-async function post(body){if(demoApp){const result=await demoRequest(body);if(result.mode!=='test')throw Error('request');return result;}const r=await w.fetch(linkApp?'/api/donation-links':'/api/donations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(20000)});const result=await r.json();if(!r.ok)throw Error(result.state==='checkout_unavailable'?'unavailable':'request');return result;}
+async function post(body){if(modeChanged())throw Error('mode-changed');if(demoApp){const result=await demoRequest(body);if(result.mode!=='test')throw Error('request');return result;}const r=await w.fetch(linkApp?'/api/donation-links':'/api/donations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(20000)});const result=await r.json();if(!r.ok)throw Error(result.state==='checkout_unavailable'?'unavailable':'request');return result;}
 let scriptPromise,active=false,checking=false,pollTimer,polls=0,last,checkoutActive=false;
 const nativeApp=/TempleSeva\/\d+/i.test(w.navigator?.userAgent||'');
 let nativeSession,nativeTimer,nativeRunning=false,nativeCount=0,nativeGeneration=0;
@@ -34,7 +34,7 @@ async function recoverTab(){
 }
 function nativeResult(result){const callback=sdkCallback;sdkCallback=undefined;if(callback)callback(result);else nativeReturn();}
 function stopNative(){nativeGeneration++;w.clearTimeout(nativeTimer);nativeTimer=undefined;nativeCount=0;}
-function nativeReturn(){if(!nativeApp)return;stopNative();const generation=nativeGeneration;const t=w.localStorage.getItem(key);if(!t){if(!linkApp)void check(true);return;}
+function nativeReturn(){if(!nativeApp)return;if(modeChanged()){w.location.reload();return;}stopNative();const generation=nativeGeneration;const t=w.localStorage.getItem(key);if(!t){if(!linkApp)void check(true);return;}
  const tick=async()=>{if(generation!==nativeGeneration||w.localStorage.getItem(key)!==t)return;if(active||checking||nativeRunning){nativeTimer=w.setTimeout(tick,1000);return;}nativeRunning=true;try{const r=await post({action:'status',token:t});if(generation!==nativeGeneration||w.localStorage.getItem(key)!==t)return;last=r;if(terminal(r.state)){if(nativeSession?.token===t)nativeSession.finish(r);else show(r);stopNative();return;}if(!checkoutActive)show(r);else if(nativeCount===7&&nativeSession?.token===t)nativeSession.finish(r);}catch{if(nativeCount===7){if(nativeSession?.token===t)nativeSession.recover();else if(!checkoutActive)display('error',last);}}finally{nativeRunning=false;}if(generation===nativeGeneration&&++nativeCount<8)nativeTimer=w.setTimeout(tick,Math.min(15000,3000*nativeCount));};void tick();
 }
 function load(){if(w.Razorpay)return Promise.resolve();if(!scriptPromise)scriptPromise=new Promise((resolve,reject)=>{const s=w.document.createElement('script');s.src='https://checkout.razorpay.com/v1/checkout.js';s.async=true;const fail=()=>{w.clearTimeout(timer);s.remove();scriptPromise=undefined;reject(Error('checkout'));};const timer=w.setTimeout(fail,15000);s.onload=()=>{w.clearTimeout(timer);if(w.Razorpay)resolve();else fail();};s.onerror=fail;w.document.head.append(s);});return scriptPromise;}
@@ -89,7 +89,9 @@ function schedule(){stopPoll();if(polls>=6||terminal(last?.state))return;pollTim
 async function check(manual=false){if(active||checking||checkoutActive)return;checking=true;try{const t=w.localStorage.getItem(key);if(!t){if(manual)display('ready');return;}const r=await post({action:'status',token:t});if(manual||terminal(r.state)||r.state!==last?.state)show(r);else last=r;}catch{if(manual)display('error',last);}finally{checking=false;}}
 function validHosted(url){try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['rzp.io','razorpay.com','pages.razorpay.com','pay.razorpay.com'].includes(u.hostname)&&!u.search&&!u.hash&&/^\/[A-Za-z0-9/_-]+$/.test(u.pathname);}catch{return false;}}
 async function startLink(raw,purpose,method){if(active||checking)return;let amount;try{amount=paise(raw);if(!purposes.includes(purpose))throw Error('purpose');}catch{display('invalid');return;}active=true;const endFeedback=paymentFeedback();stopNative();stopPoll();try{let t=w.localStorage.getItem(key);if(t){const old=await post({action:'status',token:t});last=old;if(terminal(old.state)&&w.localStorage.getItem(seen)!==t){show(old);return;}if(terminal(old.state)||['expired','cancelled'].includes(old.state)){archive(t,old);t=null;}else if(old.state!=='ready'){if(old.amount===amount&&old.purpose===purpose&&old.method===(demoApp?'all':method==='upi'?'upi':'all')&&old.canRetry&&validHosted(old.shortUrl)){w.location.assign(old.shortUrl);return;}show(old);return;}}if(!t){t=token();w.localStorage.setItem(key,t);}const r=await post({action:'create',token:t,amount,purpose,currency:'INR',domestic:true,consent:true,method:demoApp?'all':method==='upi'?'upi':'all'});last=r;if(r.amount===amount&&r.purpose===purpose&&r.canRetry&&validHosted(r.shortUrl)){w.location.assign(r.shortUrl);return;}show(r);}catch(e){display(e.message==='unavailable'?'unavailable':'error',last);if(demoApp&&e.message==='demo-auth')demoAuthNotice();}finally{active=false;endFeedback();}}
+function modeChanged(){if(!linkApp)return false;try{return (w.localStorage.getItem(demoMarker)==='1')!==demoApp;}catch{return true;}}
 async function start(raw,purpose,method='upi'){
+ if(modeChanged()){w.location.reload();return;}
  if(linkApp)return startLink(raw,purpose,method);
  if(active||checking||checkoutActive)return;
  let amount;try{amount=paise(raw);if(!purposes.includes(purpose))throw Error('purpose');}catch{display('invalid');return;}
@@ -152,6 +154,6 @@ function installDemoControl(){
  }
  doc.body.append(panel);
 }
-if(linkApp&&w.document?.addEventListener){if(w.document.readyState==='loading')w.document.addEventListener('DOMContentLoaded',installDemoControl,{once:true});else installDemoControl();}
+if(linkApp&&w.document?.addEventListener){w.addEventListener('pageshow',()=>{if(modeChanged())w.location.reload();});if(w.document.readyState==='loading')w.document.addEventListener('DOMContentLoaded',installDemoControl,{once:true});else installDemoControl();}
 return {start,check,load,paise,purposes,format,nativeReturn,nativeResult};
 });
