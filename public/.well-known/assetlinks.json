@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "bhagwat.gita.hindi.and.marathi.dev.santosh",
+      "sha256_cert_fingerprints": [
+        "A9:4F:87:4D:9B:8C:EC:6B:7E:06:21:D8:F4:47:27:4C:5D:02:F7:26:02:98:D2:79:E5:51:42:04:4D:DE:C7:C2"
+      ]
+    }
+  }
+]
