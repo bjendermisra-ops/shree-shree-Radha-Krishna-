@@ -1,12 +1,18 @@
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory;else root.TemplePay=factory(root);})(typeof window!=='undefined'?window:globalThis,function(w){
 'use strict';
 const linkApp=/TempleSeva\/21\b/i.test(w.navigator?.userAgent||'');
-const purposes=['General Seva','Granth Daan','Gau Seva','Mandir Seva','Temple Development'], key=linkApp?'temple-seva-link-v21-attempt':'temple-seva-live-attempt', seen=linkApp?'temple-seva-link-v21-acknowledged':'temple-seva-live-acknowledged';
+const demoMarker='temple-seva-demo-active-v1';
+let demoApp=false;
+if(linkApp){try{demoApp=w.localStorage.getItem(demoMarker)==='1';}catch{}}
+const demoEndpoint='/api/demo-donation-links';
+async function demoRequest(body){const r=await w.fetch(demoEndpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(18000)});let j;try{j=await r.json();}catch{throw Error('request');}if(!r.ok)throw Error(r.status===401?'demo-auth':'request');return j;}
+
+const purposes=['General Seva','Granth Daan','Gau Seva','Mandir Seva','Temple Development'], key=demoApp?'temple-seva-demo-v1-attempt':linkApp?'temple-seva-link-v21-attempt':'temple-seva-live-attempt', seen=demoApp?'temple-seva-demo-v1-acknowledged':linkApp?'temple-seva-link-v21-acknowledged':'temple-seva-live-acknowledged';
 const terminal=s=>['confirmed','refunded','partially refunded'].includes(s);
 function paise(raw){const value=String(raw).trim();if(!/^\d{1,6}(\.\d{1,2})?$/.test(value))throw Error('amount');const p=Math.round(Number(value)*100);if(p<100||p>10000000)throw Error('amount');return p;}
 function format(p){return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(p/100);}
 function token(){return Array.from(w.crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');}
-async function post(body){const r=await w.fetch(linkApp?'/api/donation-links':'/api/donations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(20000)});const result=await r.json();if(!r.ok)throw Error(result.state==='checkout_unavailable'?'unavailable':'request');return result;}
+async function post(body){if(demoApp){const result=await demoRequest(body);if(result.mode!=='test')throw Error('request');return result;}const r=await w.fetch(linkApp?'/api/donation-links':'/api/donations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(20000)});const result=await r.json();if(!r.ok)throw Error(result.state==='checkout_unavailable'?'unavailable':'request');return result;}
 let scriptPromise,active=false,checking=false,pollTimer,polls=0,last,checkoutActive=false;
 const nativeApp=/TempleSeva\/\d+/i.test(w.navigator?.userAgent||'');
 let nativeSession,nativeTimer,nativeRunning=false,nativeCount=0,nativeGeneration=0;
@@ -46,7 +52,7 @@ function archive(t,r){
 const lang=()=>strings[w.document.documentElement.lang]||strings.en;
 function panel(){let p=w.document.getElementById('temple-payment-result');if(!p){p=w.document.createElement('section');p.id='temple-payment-result';p.setAttribute('role','status');p.setAttribute('aria-live','polite');p.style.cssText='position:fixed;z-index:10000;bottom:max(12px,env(safe-area-inset-bottom));left:12px;right:12px;max-width:520px;margin:auto;padding:18px;border-radius:20px;background:#fffaf0;color:#32241d;border:1px solid #c9aa77;box-shadow:0 12px 48px #0005;font:15px/1.5 system-ui;text-align:left;max-height:72vh;overflow:auto';w.document.body.append(p);}return p;}
 function button(parent,label,fn){const b=w.document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='display:block;width:100%;min-height:44px;padding:9px;margin-top:8px;border-radius:10px;border:1px solid #8a4a27;background:#793217;color:white;font:600 14px system-ui';b.addEventListener('click',fn);parent.append(b);}
-function display(code,result){const p=panel(),d=lang();p.hidden=false;p.replaceChildren();const h=w.document.createElement('strong');h.textContent=d[code]||d.pending;h.style.fontSize='17px';p.append(h);if(result?.amount){const amount=w.document.createElement('p');amount.textContent=format(result.amount)+' · '+(result.purpose||'');p.append(amount);}if(result?.reference){const ref=w.document.createElement('p');ref.textContent=result.reference;p.append(ref);}if(code==='loading')return;
+function display(code,result){const p=panel(),d=lang();p.hidden=false;p.replaceChildren();const h=w.document.createElement('strong');h.textContent=(demoApp?'TEST ONLY · ':'')+(d[code]||d.pending);h.style.fontSize='17px';p.append(h);if(result?.amount){const amount=w.document.createElement('p');amount.textContent=format(result.amount)+' · '+(result.purpose||'');p.append(amount);}if(result?.reference){const ref=w.document.createElement('p');ref.textContent=result.reference;p.append(ref);}if(demoApp){const note=w.document.createElement('p');note.textContent='Simulated payment only. No real donation or tax receipt.';note.style.cssText='font-size:12px;color:#704400';p.append(note);}if(code==='loading')return;
  const current=w.localStorage.getItem(key);
  if(code==='cancelled')button(p,d.new,()=>{p.hidden=true;});
  if(code!=='cancelled' && current && (result || code==='error') && (!linkApp||terminal(result?.state)||['expired','cancelled'].includes(result?.state))){
@@ -82,7 +88,7 @@ function stopPoll(){w.clearTimeout(pollTimer);pollTimer=undefined;}
 function schedule(){stopPoll();if(polls>=6||terminal(last?.state))return;pollTimer=w.setTimeout(async()=>{polls++;await check(false);if(!terminal(last?.state)&&last?.state!=='ready')schedule();},Math.min(30000,4000*2**polls));}
 async function check(manual=false){if(active||checking||checkoutActive)return;checking=true;try{const t=w.localStorage.getItem(key);if(!t){if(manual)display('ready');return;}const r=await post({action:'status',token:t});if(manual||terminal(r.state)||r.state!==last?.state)show(r);else last=r;}catch{if(manual)display('error',last);}finally{checking=false;}}
 function validHosted(url){try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&['rzp.io','razorpay.com','pages.razorpay.com','pay.razorpay.com'].includes(u.hostname)&&!u.search&&!u.hash&&/^\/[A-Za-z0-9/_-]+$/.test(u.pathname);}catch{return false;}}
-async function startLink(raw,purpose,method){if(active||checking)return;let amount;try{amount=paise(raw);if(!purposes.includes(purpose))throw Error('purpose');}catch{display('invalid');return;}active=true;stopNative();stopPoll();try{let t=w.localStorage.getItem(key);if(t){const old=await post({action:'status',token:t});last=old;if(terminal(old.state)&&w.localStorage.getItem(seen)!==t){show(old);return;}if(terminal(old.state)||['expired','cancelled'].includes(old.state)){archive(t,old);t=null;}else if(old.state!=='ready'){if(old.amount===amount&&old.purpose===purpose&&old.method===(method==='upi'?'upi':'all')&&old.canRetry&&validHosted(old.shortUrl)){w.location.assign(old.shortUrl);return;}show(old);return;}}if(!t){t=token();w.localStorage.setItem(key,t);}const r=await post({action:'create',token:t,amount,purpose,currency:'INR',domestic:true,consent:true,method:method==='upi'?'upi':'all'});last=r;if(r.amount===amount&&r.purpose===purpose&&r.canRetry&&validHosted(r.shortUrl)){w.location.assign(r.shortUrl);return;}show(r);}catch(e){display(e.message==='unavailable'?'unavailable':'error',last);}finally{active=false;}}
+async function startLink(raw,purpose,method){if(active||checking)return;let amount;try{amount=paise(raw);if(!purposes.includes(purpose))throw Error('purpose');}catch{display('invalid');return;}active=true;const endFeedback=paymentFeedback();stopNative();stopPoll();try{let t=w.localStorage.getItem(key);if(t){const old=await post({action:'status',token:t});last=old;if(terminal(old.state)&&w.localStorage.getItem(seen)!==t){show(old);return;}if(terminal(old.state)||['expired','cancelled'].includes(old.state)){archive(t,old);t=null;}else if(old.state!=='ready'){if(old.amount===amount&&old.purpose===purpose&&old.method===(demoApp?'all':method==='upi'?'upi':'all')&&old.canRetry&&validHosted(old.shortUrl)){w.location.assign(old.shortUrl);return;}show(old);return;}}if(!t){t=token();w.localStorage.setItem(key,t);}const r=await post({action:'create',token:t,amount,purpose,currency:'INR',domestic:true,consent:true,method:demoApp?'all':method==='upi'?'upi':'all'});last=r;if(r.amount===amount&&r.purpose===purpose&&r.canRetry&&validHosted(r.shortUrl)){w.location.assign(r.shortUrl);return;}show(r);}catch(e){display(e.message==='unavailable'?'unavailable':'error',last);if(demoApp&&e.message==='demo-auth')demoAuthNotice();}finally{active=false;endFeedback();}}
 async function start(raw,purpose,method='upi'){
  if(linkApp)return startLink(raw,purpose,method);
  if(active||checking||checkoutActive)return;
@@ -113,5 +119,39 @@ if(appTab){
  w.addEventListener('pageshow',e=>{if(e.persisted)ready();});
  w.document.addEventListener('visibilitychange',()=>{if(w.document.visibilityState==='visible')ready();});
 }
+function paymentFeedback(){
+ const doc=w.document;if(!doc?.createElement||!doc.body)return ()=>{};
+ const pressed=doc.activeElement;const isButton=pressed?.tagName==='BUTTON';let old;
+ if(isButton){old=pressed.style.opacity;pressed.setAttribute('aria-busy','true');pressed.style.opacity='.66';}
+ const progress=doc.createElement('div');progress.setAttribute('role','status');progress.setAttribute('aria-label','Preparing secure payment');progress.style.cssText='position:fixed;top:0;left:0;right:0;height:4px;z-index:10002;background:#ead9bc;overflow:hidden;pointer-events:none';
+ const line=doc.createElement('div');line.style.cssText='width:45%;height:100%;background:#d9a331;transform:translateX(0)';progress.append(line);doc.body.append(progress);
+ let animation;try{if(!w.matchMedia('(prefers-reduced-motion: reduce)').matches)animation=line.animate([{transform:'translateX(-100%)'},{transform:'translateX(320%)'}],{duration:900,iterations:Infinity});}catch{}
+ return ()=>{try{animation?.cancel();progress.remove();if(isButton){pressed.removeAttribute('aria-busy');pressed.style.opacity=old;}}catch{}};
+}
+function demoAuthNotice(){const p=panel();const note=w.document.createElement('p');note.textContent='Demo session expired. Sign in again below. Live payments remain disabled in this demo session.';p.append(note);button(p,'Re-authenticate demo',()=>w.document.getElementById('temple-demo-control')?.scrollIntoView({block:'center'}));}
+function installDemoControl(){
+ if(!linkApp||!w.document?.body||w.document.getElementById('temple-demo-control'))return;
+ const doc=w.document;
+ const panel=doc.createElement('section');panel.id='temple-demo-control';panel.style.cssText='margin:24px auto;padding:16px;max-width:480px;color:#49301c;background:#fff7e7;border:1px solid #d3b475;border-radius:14px;font:14px/1.5 system-ui;text-align:left';
+ const title=doc.createElement('strong');title.textContent=demoApp?'Developer payment testing · TEST MODE':'Developer payment testing';panel.append(title);
+ const detail=doc.createElement('p');detail.textContent=demoApp?'No real money. Test mode stays on until you explicitly exit.':'Authorized testing only. Normal donations remain live.';panel.append(detail);
+ const label=doc.createElement('label');label.textContent='Demo access code';label.htmlFor='temple-demo-code';panel.append(label);
+ const input=doc.createElement('input');input.id='temple-demo-code';input.type='password';input.autocomplete='off';input.maxLength=128;input.style.cssText='display:block;width:100%;min-height:44px;padding:8px;border:1px solid #a68b63;border-radius:8px;margin-top:6px;background:white;color:#32241d;font:16px system-ui;box-sizing:border-box';panel.append(input);
+ const status=doc.createElement('p');status.setAttribute('role','status');status.style.minHeight='20px';
+ let busy=false;
+ button(panel,demoApp?'Renew demo access':'Enable demo mode',async()=>{if(busy||active||checking)return;busy=true;status.textContent='Verifying test account…';try{const r=await demoRequest({action:'login',access:input.value});if(r.mode!=='test'||r.state!=='authenticated')throw Error('request');w.localStorage.setItem(demoMarker,'1');input.value='';w.location.reload();}catch(e){status.textContent=e.message==='demo-auth'?'Incorrect access code.':'Test provider or network unavailable. No payment opened.';}finally{busy=false;}});
+ panel.append(status);
+ if(demoApp){
+  const banner=doc.createElement('div');banner.style.cssText='position:sticky;top:0;z-index:9998;background:#ffdc77;color:#422800;font:700 12px/1.3 system-ui;padding:9px 12px;text-align:center;display:flex;gap:10px;align-items:center;justify-content:center';
+  const t=doc.createElement('span');t.textContent='TEST MODE · NO REAL MONEY';banner.append(t);
+  const jump=doc.createElement('button');jump.type='button';jump.textContent='Manage';jump.style.cssText='min-height:32px;padding:4px 10px;border:1px solid #684309;border-radius:8px;background:#fff6dd;color:#422800;font:600 12px system-ui';jump.addEventListener('click',()=>panel.scrollIntoView({behavior:'smooth',block:'center'}));banner.append(jump);doc.body.prepend(banner);
+  let armed=false;
+  button(panel,'Exit demo mode',async()=>{if(busy||active||checking)return;if(!armed){armed=true;status.textContent='Tap Exit demo mode again to enable REAL payments.';return;}busy=true;try{await demoRequest({action:'logout'});}catch(e){if(e.message!=='demo-auth'){status.textContent='Unable to exit safely. Demo mode stays enabled.';busy=false;return;}}w.localStorage.removeItem(demoMarker);w.location.reload();});
+  doc.querySelectorAll('.muted').forEach(el=>{if(el.textContent.includes('This is a real payment.'))el.textContent=el.textContent.replace('This is a real payment.','This is a simulated test payment.');});
+  void demoRequest({action:'session'}).catch(()=>{status.textContent='Demo session expired. Sign in again. No live payment fallback.';});
+ }
+ doc.body.append(panel);
+}
+if(linkApp&&w.document?.addEventListener){if(w.document.readyState==='loading')w.document.addEventListener('DOMContentLoaded',installDemoControl,{once:true});else installDemoControl();}
 return {start,check,load,paise,purposes,format,nativeReturn,nativeResult};
 });
