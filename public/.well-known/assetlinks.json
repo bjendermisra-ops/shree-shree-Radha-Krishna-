@@ -10,5 +10,17 @@
         "A9:4F:87:4D:9B:8C:EC:6B:7E:06:21:D8:F4:47:27:4C:5D:02:F7:26:02:98:D2:79:E5:51:42:04:4D:DE:C7:C2"
       ]
     }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.iskcon.hadapsar.santosh.in",
+      "sha256_cert_fingerprints": [
+        "F8:E9:5E:BF:C6:40:18:EF:6B:CE:71:D5:E6:7F:E3:69:28:D3:80:D6:37:BC:A9:4D:33:77:65:97:33:26:50:69"
+      ]
+    }
   }
 ]
