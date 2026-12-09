@@ -19,7 +19,8 @@ function parts(body){
 }
 function versesFor(s,localized){
  const base=parts(s.body),langs={en:base};
- for(const [lang,rec] of Object.entries(localized))if(rec?.body)langs[lang]=parts(rec.body);
+ for(const [lang,rec] of Object.entries(localized))if(rec?.body&&parts(rec.body).l)langs[lang]=parts(rec.body);
+ if(!base.l)return null;
  const n=base.lv?.length||0;
  const aligned=n>0&&Object.values(langs).every(x=>x.lv?.length===n&&(!x.t||x.tv?.length===n));
  const rows=aligned?Array.from({length:n},(_,i)=>({lyrics:Object.fromEntries(Object.entries(langs).map(([k,x])=>[k,x.lv[i].text])),translations:Object.fromEntries(Object.entries(langs).filter(([,x])=>x.t).map(([k,x])=>[k,x.tv[i].text])),wordMeanings:{}})):[{lyrics:Object.fromEntries(Object.entries(langs).map(([k,x])=>[k,x.l])),translations:Object.fromEntries(Object.entries(langs).filter(([,x])=>x.t).map(([k,x])=>[k,x.t])),wordMeanings:{}}];
@@ -33,7 +34,7 @@ export function convert(source,approvals={}){
   if(typeof s.name!=='string'||typeof s.body!=='string'||!Array.isArray(s.link))throw Error('Bad source record');
   const id='vs-'+hash(s.name);if(seen.has(id))throw Error('Duplicate song');seen.add(id);
   const localized=Object.fromEntries(Object.entries(source.languages||{}).filter(([,dict])=>has(dict,s.name)).map(([k,dict])=>[k,dict[s.name]]));
-  const verses=versesFor(s,localized);if(!verses){review.push({id,name:s.name,reason:'Long unaligned source body; manual verse mapping required'});continue}
+  const verses=versesFor(s,localized);if(!verses){review.push({id,name:s.name,reason:'Missing lyrics or long unaligned source body; manual review required'});continue}
   const tracks=[],trackSeen=new Set();
   for(const t of s.link){const u=new URL(t.linkaddress);if(u.protocol!=='https:'||u.username||u.password||u.port||!u.pathname.toLowerCase().endsWith('.mp3'))throw Error('Invalid audio URL');
    const tid='rec-'+hash(s.name+'\0'+t.linkname+'\0'+u.href);if(trackSeen.has(tid))continue;trackSeen.add(tid);hosts.add(u.hostname);
