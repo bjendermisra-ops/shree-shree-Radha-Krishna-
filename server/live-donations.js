@@ -1,4 +1,5 @@
 import Razorpay from 'razorpay';
+import {checkLiveProvider} from './razorpay-readiness.js';
 import crypto from 'node:crypto';
 import {mongoStorage} from './mongo-donation-storage.js';
 import {RequestError,verifyHmac} from './donations.js';
@@ -26,11 +27,11 @@ export async function readiness(e=process.env){
  if(readinessCache&&now-readinessCache.at<30000)return readinessCache.result;
  const configuration=liveConfiguration(e);
  const result=(async()=>{
-  const [database,provider]=await Promise.all([
+  const [database,providerCheck]=await Promise.all([
    (async()=>{if(!configuration.storage)return 'not_configured';try{const env={...e,DONATION_REDIS_URL:e.DONATION_REDIS_URL||e.UPSTASH_REDIS_REST_URL||e.KV_REST_API_URL,DONATION_REDIS_TOKEN:e.DONATION_REDIS_TOKEN||e.UPSTASH_REDIS_REST_TOKEN||e.KV_REST_API_TOKEN};const service=liveServices(env);return await service.command('PING')==='PONG'?'connected':'unavailable';}catch{return 'unavailable';}})(),
-   (async()=>{if(!configuration.credentials)return 'not_configured';try{const gateway=new Razorpay({key_id:e.RAZORPAY_LIVE_KEY_ID,key_secret:e.RAZORPAY_LIVE_KEY_SECRET});await gateway.orders.all({count:1});return 'connected';}catch{return 'unavailable';}})()
+   checkLiveProvider(e)
   ]);
-  return {...configuration,database,provider,ready:Boolean(liveSettings(e))&&database==='connected'&&provider==='connected'};
+  return {...configuration,database,...providerCheck,ready:Boolean(liveSettings(e))&&database==='connected'&&providerCheck.provider==='connected'};
  })();readinessCache={at:now,result};return result;
 }
 export function liveServices(e){

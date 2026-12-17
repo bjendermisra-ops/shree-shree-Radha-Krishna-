@@ -35,3 +35,15 @@ console.log('PASS live-mode gate, concurrent reservation, captured verification,
 assert.deepEqual(purposes,['General Seva','Granth Daan','Gau Seva','Mandir Seva','Temple Development']);
 for(const [i,purpose] of purposes.entries()){paid=undefined;const item=await reserve(s,{...input,token:(i+1).toString(16).padStart(2,'0').repeat(32),purpose});assert.equal(item.purpose,purpose);assert.equal(order.notes.purpose,purpose);assert.equal((await liveStatus(s,item)).purpose,purpose);}
 console.log('PASS all five donation preference categories');
+
+
+import {checkLiveProvider} from '../server/razorpay-readiness.js';
+const probeEnv={RAZORPAY_LIVE_KEY_ID:'rzp_live_fixture',RAZORPAY_LIVE_KEY_SECRET:'fixture'};
+const probeResponse=(status,description)=>new Response(JSON.stringify({error:{description}}),{status,headers:{'content-type':'application/json'}});
+for(const [status,description,expected] of [[200,'','connected'],[401,'','authentication_failed'],[400,'Authentication failed','authentication_failed'],[400,'Wrong parameter','request_rejected'],[403,'','forbidden'],[429,'','rate_limited'],[503,'','upstream_unavailable']]){
+ const result=await checkLiveProvider(probeEnv,async(url,options)=>{assert(url.startsWith('https://api.razorpay.com/v1/'));assert.equal(options.method,'GET');return probeResponse(status,description);});
+ assert.equal(result.providerReason,expected);assert.equal(result.provider,status===200?'connected':'unavailable');
+}
+assert.equal((await checkLiveProvider(probeEnv,async url=>probeResponse(url.includes('payment_links')?403:200,''))).providerReason,'forbidden');
+assert.equal((await checkLiveProvider(probeEnv,async()=>{throw new DOMException('mock timeout','TimeoutError')})).providerReason,'timeout');
+assert.equal((await checkLiveProvider({},async()=>{throw Error('unexpected call')})).provider,'not_configured');
