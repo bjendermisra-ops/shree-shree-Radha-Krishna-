@@ -358,6 +358,7 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
         <input type="url" id="pushImage" placeholder="https://.../banner.jpg" oninput="updatePreview()">
       </div>
 
+      <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="importantPush" style="width:auto"> Important alert / महत्वपूर्ण सूचना (24h delivery window)</label>
       <label for="adminCredential">Admin key</label>
       <input id="adminCredential" type="password" required autocomplete="off">
       <button type="submit" id="submitBtn" class="send"></button>
@@ -367,7 +368,12 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
       <strong id="diagStatusHead"></strong>
       <div id="diagMessage"></div>
       <small id="diagReason"></small>
-      <small id="diagTimestamp"></small>
+      <small id="diagTimestamp"></small><div style="margin-top:12px;display:grid;gap:8px">
+    <strong>Delivery report / डिलीवरी रिपोर्ट</strong>
+    <input id="metricCampaign" aria-label="Campaign ID" placeholder="Campaign ID" style="width:100%;padding:8px;border-radius:8px">
+    <button type="button" id="metricRefresh" onclick="refreshDelivery()" style="padding:8px;border-radius:8px;cursor:pointer">Refresh report / रिपोर्ट देखें</button>
+    <small id="metricResult" role="status">FCM acceptance is not proof of device delivery.</small>
+  </div>
     </div>
   </section>
 
@@ -440,7 +446,7 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
             sentFail: '❌ विफल',
             sendingHead: 'भेजा जा रहा है...',
             wait: 'कृपया प्रतीक्षा करें।',
-            okHead: '✅ नोटिफिकेशन सभी भक्तों को भेज दिया गया',
+            okHead: '✅ FCM ने अनुरोध स्वीकार किया',
             opensOn: 'टैप करने पर खुलेगा: ',
             reached: 'FCM ने भेजने का अनुरोध स्वीकार किया।',
             failHead: '❌ नहीं भेजा जा सका',
@@ -490,7 +496,7 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
             sentFail: '❌ अयशस्वी',
             sendingHead: 'पाठवले जात आहे...',
             wait: 'कृपया प्रतीक्षा करा.',
-            okHead: '✅ नोटिफिकेशन सर्व भक्तांना पाठवले',
+            okHead: '✅ FCM ने विनंती स्वीकारली',
             opensOn: 'टॅप केल्यावर उघडेल: ',
             reached: 'FCM ने पाठवण्याची विनंती स्वीकारली.',
             failHead: '❌ पाठवता आले नाही',
@@ -540,7 +546,7 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
             sentFail: '❌ Failed',
             sendingHead: 'Sending...',
             wait: 'Please wait.',
-            okHead: '✅ Notification sent to all devotees',
+            okHead: '✅ FCM accepted the send',
             opensOn: 'Opens on tap: ',
             reached: 'FCM accepted the request for delivery.',
             failHead: '❌ Could not send',
@@ -711,7 +717,7 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
             const response = await fetch('/api/send-push', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'x-admin-key': document.getElementById('adminCredential').value },
-                body: JSON.stringify({ title, body, imageUrl, actionUrl, topic })
+                body: JSON.stringify({ title, body, imageUrl, actionUrl, topic, isLoudAlert: document.getElementById('importantPush').checked })
             });
 
             const data = await response.json();
@@ -722,6 +728,7 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
                 diagStatusHead.innerText = t('okHead');
                 diagMessage.innerText = t('opensOn') + friendlyLinkName(data.targetLink || actionUrl);
                 diagReason.innerText = t('reached');
+                setDeliveryCampaign(data);
                 saveToHistory({ title, link: data.targetLink || actionUrl, status: 'Success', time: new Date().toLocaleTimeString() });
             } else {
                 diagConsole.classList.add('err');
@@ -743,6 +750,25 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
     }
 
     // ================= हिस्ट्री =================
+
+    function setDeliveryCampaign(data){
+      const el=document.getElementById('metricCampaign');el.value=data.campaignId||'';
+      try{localStorage.setItem('rkc_last_campaign_v31',el.value);}catch(e){}
+      document.getElementById('metricResult').textContent=data.metricsEnabled?'Ready. Refresh to see V31 app-confirmed counts.':'FCM accepted; delivery metrics store unavailable.';
+    }
+    async function refreshDelivery(){
+      const out=document.getElementById('metricResult'),btn=document.getElementById('metricRefresh');
+      const campaignId=document.getElementById('metricCampaign').value.trim(),key=document.getElementById('adminCredential').value;
+      if(!campaignId||!key){out.textContent='Enter campaign ID and admin key.';return;}
+      btn.disabled=true;out.textContent='Checking…';
+      try{
+        const r=await fetch('/api/send-push',{method:'POST',headers:{'Content-Type':'application/json','x-admin-key':key},body:JSON.stringify({op:'stats',campaignId})});
+        const d=await r.json();
+        if(!r.ok||!d.success){out.textContent=d.reason||'Delivery report unavailable';return;}
+        out.textContent='Received: '+d.received+' | Posted: '+d.posted+' | Opened: '+d.opened+' — V31 app acknowledgements only; total audience unknown.';
+      }catch(e){out.textContent='Delivery report unavailable. Try again.';}finally{btn.disabled=false;}
+    }
+    try{document.getElementById('metricCampaign').value=localStorage.getItem('rkc_last_campaign_v31')||'';}catch(e){}
     function saveToHistory(item) {
         let history = [];
         try { history = JSON.parse(localStorage.getItem('fcm_push_history') || '[]'); } catch (e) {}

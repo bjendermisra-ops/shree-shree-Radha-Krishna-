@@ -375,7 +375,12 @@
                         <span id="diagTimestamp" style="font-size: 0.7rem; opacity: 0.7;"></span>
                     </div>
                     <div id="diagMessage" style="margin-top: 6px; font-weight: 600;"></div>
-                    <div id="diagReason" style="margin-top: 6px; color: #FCA5A5;"></div>
+                    <div id="diagReason" style="margin-top: 6px; color: #FCA5A5;"></div><div style="margin-top:12px;display:grid;gap:8px">
+    <strong>Delivery report / डिलीवरी रिपोर्ट</strong>
+    <input id="metricCampaign" aria-label="Campaign ID" placeholder="Campaign ID" style="width:100%;padding:8px;border-radius:8px">
+    <button type="button" id="metricRefresh" onclick="refreshDelivery()" style="padding:8px;border-radius:8px;cursor:pointer">Refresh report / रिपोर्ट देखें</button>
+    <small id="metricResult" role="status">FCM acceptance is not proof of device delivery.</small>
+  </div>
                 </div>
 
             </div>
@@ -525,6 +530,7 @@
                 diagMessage.textContent = `लिंक: ${data.targetLink} | मोड: ${data.isLoud ? '🚨 SUPER LOUD' : 'सामान्य'}`;
                 diagReason.innerText = `Topic: "${data.targetTopic}" के लिए अनुरोध स्वीकार हुआ।`;
 
+                setDeliveryCampaign(data);
                 saveToHistory({ title, link: data.targetLink, status: 'Success', time: new Date().toLocaleTimeString() });
             } else {
                 diagConsole.classList.add('diag-error');
@@ -548,6 +554,25 @@
         }
     }
 
+
+    function setDeliveryCampaign(data){
+      const el=document.getElementById('metricCampaign');el.value=data.campaignId||'';
+      try{localStorage.setItem('rkc_last_campaign_v31',el.value);}catch(e){}
+      document.getElementById('metricResult').textContent=data.metricsEnabled?'Ready. Refresh to see V31 app-confirmed counts.':'FCM accepted; delivery metrics store unavailable.';
+    }
+    async function refreshDelivery(){
+      const out=document.getElementById('metricResult'),btn=document.getElementById('metricRefresh');
+      const campaignId=document.getElementById('metricCampaign').value.trim(),key=document.getElementById('adminCredential').value;
+      if(!campaignId||!key){out.textContent='Enter campaign ID and admin key.';return;}
+      btn.disabled=true;out.textContent='Checking…';
+      try{
+        const r=await fetch('/api/send-push',{method:'POST',headers:{'Content-Type':'application/json','x-admin-key':key},body:JSON.stringify({op:'stats',campaignId})});
+        const d=await r.json();
+        if(!r.ok||!d.success){out.textContent=d.reason||'Delivery report unavailable';return;}
+        out.textContent='Received: '+d.received+' | Posted: '+d.posted+' | Opened: '+d.opened+' — V31 app acknowledgements only; total audience unknown.';
+      }catch(e){out.textContent='Delivery report unavailable. Try again.';}finally{btn.disabled=false;}
+    }
+    try{document.getElementById('metricCampaign').value=localStorage.getItem('rkc_last_campaign_v31')||'';}catch(e){}
     function saveToHistory(item) {
         let history = JSON.parse(localStorage.getItem('fcm_push_history') || '[]');
         history.unshift(item);
