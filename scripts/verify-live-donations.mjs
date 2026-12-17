@@ -47,3 +47,26 @@ for(const [status,description,expected] of [[200,'','connected'],[401,'','authen
 assert.equal((await checkLiveProvider(probeEnv,async url=>probeResponse(url.includes('payment_links')?403:200,''))).providerReason,'forbidden');
 assert.equal((await checkLiveProvider(probeEnv,async()=>{throw new DOMException('mock timeout','TimeoutError')})).providerReason,'timeout');
 assert.equal((await checkLiveProvider({},async()=>{throw Error('unexpected call')})).provider,'not_configured');
+
+
+import {receiptMobile,receiptRecipient,whatsappAcknowledgement} from '../server/donation-whatsapp.js';
+import {status as linkStatus} from '../api/donation-links.js';
+for(const input of ['+916000000001','916000000001','6000000001'])assert.equal(receiptMobile(input),'916000000001');
+for(const input of ['+12125550000','+91xxxxxx0001','60000000010','','+916000000001&text=x',null])assert.equal(receiptMobile(input),null);
+assert.equal(receiptRecipient('6000000001'),'0001');
+const linkRecord={reference:'rkl_'+'a'.repeat(36),id:'plink_fixture',amount:100,purpose:'General Seva',method:'all',receiptRequested:false};
+const paidLink={id:linkRecord.id,reference_id:linkRecord.reference,currency:'INR',amount:100,amount_paid:100,upi_link:false,status:'paid',payments:[{payment_id:'pay_fixture'}]};
+const mockStorage={command:async(op,...args)=>{assert.equal(op,'EVAL');return args.at(-3);}};
+let checkoutContact='+916000000001',refundAmount=0,paymentStatus='captured';
+const readPayment=async path=>{assert.equal(path,'payments/pay_fixture');return {id:'pay_fixture',status:paymentStatus,amount:100,currency:'INR',contact:checkoutContact,amount_refunded:refundAmount,method:'upi',created_at:1};};
+const statusOne=await linkStatus(mockStorage,linkRecord,paidLink,readPayment);
+assert.equal(statusOne.receiptTargetLast4,'0001');assert(!JSON.stringify(statusOne).includes(checkoutContact));assert(!statusOne.whatsappUrl);
+const shareOne=await linkStatus(mockStorage,linkRecord,paidLink,readPayment,true);assert.equal(new URL(shareOne.whatsappUrl).searchParams.get('phone'),'916000000001');
+checkoutContact='+916000000002';const shareTwo=await linkStatus(mockStorage,linkRecord,paidLink,readPayment,true);assert.equal(new URL(shareTwo.whatsappUrl).searchParams.get('phone'),'916000000002');
+assert.equal((await linkStatus(mockStorage,linkRecord,paidLink,readPayment)).receiptTargetLast4,'0002');
+assert(!new URL(shareTwo.whatsappUrl).searchParams.get('text').includes(checkoutContact));
+checkoutContact='masked';await assert.rejects(()=>linkStatus(mockStorage,linkRecord,paidLink,readPayment,true));checkoutContact='+916000000002';
+refundAmount=50;assert.equal((await linkStatus(mockStorage,linkRecord,paidLink,readPayment)).receiptTargetLast4,undefined);await assert.rejects(()=>linkStatus(mockStorage,linkRecord,paidLink,readPayment,true));
+refundAmount=0;paymentStatus='authorized';assert.equal((await linkStatus(mockStorage,linkRecord,paidLink,readPayment,true)).state,'verifying');
+assert.equal(whatsappAcknowledgement({state:'pending'},checkoutContact),null);
+console.log('PASS receipt sharing: per captured payment recipient, no public phone, no share on invalid/authorized/refunded payment');

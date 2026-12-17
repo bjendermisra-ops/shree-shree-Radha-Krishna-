@@ -33,3 +33,23 @@ for(const [ua,expected] of [
  }
 }
 console.log('PASS Android WebView UPI checkout for both payment buttons and mobile Chrome');
+
+
+const linkModule={exports:{}};vm.runInNewContext(src,{module:linkModule,Intl,AbortSignal,Uint8Array,URL});
+function linkHarness(demo=false){
+ const store=new Map(),calls=[],destinations=[],nodes=[];if(demo)store.set('temple-seva-demo-active-v1','1');
+ const el=()=>({style:{},children:[],setAttribute(){},append(...children){this.children.push(...children)},remove(){},replaceChildren(){this.children=[]},addEventListener(){}});
+ const doc={documentElement:{lang:'en'},getElementById:id=>nodes.find(n=>n.id===id),createElement:()=>{const n=el();nodes.push(n);return n;},body:{append(){}},head:{append(){}}};let random=0;
+ const w={navigator:{userAgent:'TempleSeva/22 RadhaKrishnaPay/1'},document:doc,location:{href:'https://www.srisriradhakrishnachandra.online/seva/dono/',assign:u=>destinations.push(u)},sessionStorage:{getItem:()=>null,setItem(){}},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},crypto:{getRandomValues:a=>a.fill(++random)},fetch:async(url,o)=>{const b=JSON.parse(o.body);calls.push({url,b});return {ok:true,json:async()=>b.action==='status'?{state:'cancelled',amount:100,purpose:'General Seva',...(demo?{mode:'test'}:{})}:{state:'pending',amount:b.amount,purpose:b.purpose,shortUrl:'https://rzp.io/i/fixture',canRetry:true,...(demo?{mode:'test'}:{})}}},setTimeout:()=>0,clearTimeout(){}};
+ return {api:linkModule.exports(w),calls,destinations,nodes,store};
+}
+for(const demo of [false,true]){
+ const h=linkHarness(demo);await h.api.start('1','General Seva');await h.api.start('2','Granth Daan');
+ const creates=h.calls.filter(x=>x.b.action==='create');
+ assert.equal(creates.length,2);assert.notEqual(creates[0].b.token,creates[1].b.token);
+ assert.deepEqual(creates.map(x=>x.b.amount),[100,200]);
+ assert(creates.every(x=>x.url===(demo?'/api/demo-donation-links':'/api/donation-links')));
+ assert(creates.every(x=>!Object.hasOwn(x.b,'receiptContact')&&!Object.hasOwn(x.b,'receiptConsent')));
+ assert.equal(h.destinations.length,2);assert(h.nodes.every(x=>x.id!=='temple-receipt-prompt'));
+}
+console.log('PASS hosted live/demo: new attempt per donation, one number at Razorpay, no extra prompt or contact transmission');
