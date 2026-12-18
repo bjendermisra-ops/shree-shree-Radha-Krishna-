@@ -85,3 +85,10 @@ for(const test of [false,true,false]){
  api.rememberPayment(token,{...item,state:'refunded'});assert.equal(api.historyRows()[0].state,'refunded');
 }
 console.log('PASS local history: verified amounts, deduplication, refunds and mode isolation');
+
+const mounted=[];
+const el=()=>({style:{},append(...children){mounted.push(...children)},setAttribute(){},addEventListener(){}});
+db.clear();
+historyModule.exports({...browser,document:{readyState:'complete',documentElement:{lang:'en'},createElement:el,body:el(),getElementById:()=>null,querySelector:()=>null,addEventListener(){}},addEventListener(){},setTimeout(){}});
+assert(mounted.some(n=>n.id==='seva-history'));
+console.log('PASS history button after document ready');

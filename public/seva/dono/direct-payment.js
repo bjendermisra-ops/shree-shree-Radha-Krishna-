@@ -234,7 +234,7 @@ function installDemoControl(){
  if(premiumApp&&!demoApp){const disclosure=doc.createElement('details');disclosure.style.cssText='margin:12px auto;max-width:480px;padding:0 14px;color:inherit;font:13px system-ui';const summary=doc.createElement('summary');summary.textContent='Developer tools';summary.style.cssText='padding:14px;min-height:24px';disclosure.append(summary,panel);doc.body.append(disclosure);}else doc.body.append(panel);
 
 }
-if(linkApp&&w.document?.addEventListener){w.addEventListener('pageshow',()=>{if(modeChanged())w.location.reload();});if(w.document.readyState==='loading')w.document.addEventListener('DOMContentLoaded',installDemoControl,{once:true});else installDemoControl();}
+
 let premiumState,premiumRetry,celebrated='';
 const premiumWords={
  en:{success:'Donation successful',failure:'Payment unsuccessful',waiting:'Verifying payment',closed:'Payment cancelled',refund:'Payment refunded',thanks:'Thank you for your generous contribution. Hare Krishna!',verify:'Verified by the temple server',safe:'Check status before paying again. Do not repeat a debited payment.',details:'Transaction details',recipient:'Recipient',method:'Payment method',ref:'Payment reference',ack:'Acknowledgement',date:'Payment date',save:'Save PDF acknowledgement',share:'Share acknowledgement',back:'Back to Seva',cancel:'Cancel unpaid link',test:'TEST ONLY · NO REAL MONEY',empty:'No donations on this device yet.',history:'Donation history',retry:'Resume payment',missing:'No payment has been confirmed.',check:'Check status',partial:'Partially refunded'},
@@ -295,6 +295,7 @@ async function premiumHistory(){
  }
  premiumAction(wrap,d.back,premiumClose,true);
 }
+if(linkApp&&w.document?.addEventListener){w.addEventListener('pageshow',()=>{if(modeChanged())w.location.reload();});if(w.document.readyState==='loading')w.document.addEventListener('DOMContentLoaded',installDemoControl,{once:true});else installDemoControl();}
 if(linkApp&&w.document?.addEventListener){const recover=()=>{try{if(!modeChanged()&&w.localStorage.getItem(key)&&w.localStorage.getItem(key+'-return'))nativeReturn();}catch{}};if(w.document.readyState==='loading')w.document.addEventListener('DOMContentLoaded',recover,{once:true});else w.setTimeout(recover,0);}
 return {start,check,load,paise,purposes,format,nativeReturn,nativeResult,noticeSnapshot:()=>rkApp&&!modeChanged()?noticeSnapshot:null,dismissResult:()=>cancelReceiptPrompt?cancelReceiptPrompt():premiumApp?premiumClose():false};
 });
