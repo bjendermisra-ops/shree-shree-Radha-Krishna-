@@ -6,7 +6,7 @@ export function receiptContact(input){
  if(typeof input.receiptContact!=='string'||!/^\+91[6-9]\d{9}$/.test(input.receiptContact)||input.receiptConsent!==true||input.method!=='all')throw new RequestError(400,'Invalid receipt contact');
  return input.receiptContact;
 }
-export function receiptOptions(contact){return contact?{customer:{contact},notify:{sms:true,email:false}}:{notify:{sms:false,email:false}};}
+export function receiptOptions(contact){return contact?{customer:{contact},notify:{sms:false,email:false}}:{notify:{sms:false,email:false}};}
 export async function receiptLimit(s,contact,test,secret,ip){
  if(!contact)return;
  const h=v=>crypto.createHmac('sha256',secret).update(v).digest('hex').slice(0,32),scope=test?'demo':'live';
