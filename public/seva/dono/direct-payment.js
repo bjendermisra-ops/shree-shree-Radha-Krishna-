@@ -46,12 +46,33 @@ en:{unavailable:'Online donations are temporarily unavailable. Please try again 
 hi:{unavailable:'ऑनलाइन दान फिलहाल उपलब्ध नहीं है। कृपया कुछ देर बाद प्रयास करें।',loading:'Razorpay से जुड़ रहा है…',pending:'भुगतान की पुष्टि बाकी है। दोबारा भुगतान से पहले स्थिति जाँचें।',cancelled:'चेकआउट बंद हुआ। अब आप दूसरा दान चुन सकते हैं।',unpaid:'इस ऑर्डर का भुगतान अभी प्राप्त नहीं हुआ।',history:'पिछले दान देखें',failed:'भुगतान की पुष्टि नहीं हुई। दोबारा भुगतान से पहले जाँचें।',confirmed:'भुगतान सफल और सत्यापित',refunded:'भुगतान वापस किया गया',partial:'आंशिक रिफंड',error:'स्थिति सत्यापित नहीं हुई। जाँच के बिना दोबारा भुगतान न करें।',conflict:'पहले का अलग दान लंबित है। पहले उसकी स्थिति जाँचें या उसे पुनः खोलें।',check:'भुगतान स्थिति जाँचें',receipt:'सत्यापित पावती देखें',new:'नया दान शुरू करें',retry:'पहला भुगतान खोलें',ready:'कोई पिछला भुगतान नहीं मिला।',invalid:'₹1 से ₹1,00,000 तक सही राशि भरें।',close:'बंद करें',policy:'भुगतान बटन दबाकर आप पात्र घरेलू INR दान और दान नीति व शर्तें स्वीकार करते हैं। सेवा केवल प्राथमिकता है।',pay:'दान दें',other:'अन्य विकल्प',large:'मंदिर से संपर्क'},
 mr:{unavailable:'ऑनलाइन देणगी सध्या उपलब्ध नाही. कृपया थोड्या वेळाने पुन्हा प्रयत्न करा.',loading:'Razorpay शी जोडत आहे…',pending:'पेमेंटची पुष्टी बाकी आहे. पुन्हा पेमेंटपूर्वी स्थिती तपासा.',cancelled:'पेमेंट विंडो बंद झाली. आता दुसरी देणगी निवडू शकता.',unpaid:'या ऑर्डरचे पेमेंट अजून मिळालेले नाही.',history:'आधीच्या देणग्या पाहा',failed:'पेमेंटची पुष्टी नाही. पुन्हा पेमेंटपूर्वी तपासा.',confirmed:'पेमेंट यशस्वी व सत्यापित',refunded:'पेमेंट परत केले',partial:'अंशतः परतावा',error:'स्थिती तपासता आली नाही. तपासल्याशिवाय पुन्हा पेमेंट करू नका.',conflict:'आधीची वेगळी देणगी प्रलंबित आहे. तिची स्थिती तपासा किंवा पुन्हा उघडा.',check:'पेमेंट स्थिती तपासा',receipt:'सत्यापित पावती पहा',new:'नवीन देणगी सुरू करा',retry:'आधीचे पेमेंट उघडा',ready:'आधीचे पेमेंट सापडले नाही.',invalid:'₹1 ते ₹1,00,000 पर्यंत योग्य रक्कम भरा.',close:'बंद करा',policy:'पेमेंट बटण दाबून आपण पात्र देशांतर्गत INR देणगी व देणगी धोरण आणि अटी स्वीकारता. सेवा ही केवळ प्राधान्य आहे.',pay:'देणगी द्या',other:'इतर पर्याय',large:'मंदिराशी संपर्क'}
 };
+function historyRows(){
+ try{
+  const rows=JSON.parse(w.localStorage.getItem(key+'-history')||'[]');
+  return rows.filter(e=>/^[a-f0-9]{64}$/.test(e?.token||'')&&Number.isSafeInteger(e.amount)&&e.amount>0&&purposes.includes(e.purpose));
+ }catch{return [];}
+}
+function rememberPayment(t,r){
+ if(!linkApp||modeChanged()||!terminal(r?.state)||demoApp!==(r.mode==='test')||!Number.isSafeInteger(r.amount)||!purposes.includes(r.purpose)||!/^[a-f0-9]{64}$/.test(t||''))return;
+ try{
+  const rows=historyRows(),item={token:t,amount:r.amount,purpose:r.purpose,state:r.state,paidAt:Number(r.paidAt)||0,refundedAmount:r.refundedAmount||0};
+  const updated=[item,...rows.filter(e=>e.token!==t)].sort((a,b)=>(b.paidAt||0)-(a.paidAt||0)).slice(0,100);
+  w.localStorage.setItem(key+'-history',JSON.stringify(updated));
+  const badge=w.document.getElementById('seva-history');
+  if(badge&&!demoApp)badge.textContent=historyLabel();
+ }catch{}
+}
+function historyLabel(){
+ const latest=historyRows().find(e=>e.state==='confirmed');
+ return (demoApp?'TEST · ':'')+pw().history+(latest?' · '+format(latest.amount):'');
+}
 function archive(t,r){
  if(!t)return;
  if(linkApp&&(!Number.isSafeInteger(r?.amount)||!r.purpose||r.state==='ready')){if(r?.state==='ready'&&w.localStorage.getItem(key)===t)w.localStorage.removeItem(key);return;}
+ if(linkApp){rememberPayment(t,r);}else{
  const name=key+'-history';
  const entries=JSON.parse(w.localStorage.getItem(name)||'[]');
- w.localStorage.setItem(name,JSON.stringify([{token:t,amount:r?.amount,purpose:r?.purpose},...entries.filter(x=>x.token!==t)].slice(0,12)));
+ w.localStorage.setItem(name,JSON.stringify([{token:t,amount:r?.amount,purpose:r?.purpose},...entries.filter(x=>x.token!==t)].slice(0,12)));}
  if(w.localStorage.getItem(key)===t){w.localStorage.removeItem(key);w.localStorage.removeItem(key+'-return');w.localStorage.removeItem(key+'-return-context');}
 }
 const lang=()=>strings[w.document.documentElement.lang]||strings.en;
@@ -85,11 +106,11 @@ function display(code,result){if(premiumApp)return premiumResult(code,result);co
   }
   p.append(details);
  }
- if(code==='confirmed'&&current&&linkApp&&!demoApp&&/^\d{4}$/.test(result?.receiptTargetLast4||''))button(p,receiptShareLabel(result.receiptTargetLast4),()=>void sendReceiptWhatsApp(current));
+ if(code==='confirmed'&&current&&linkApp&&/^\d{4}$/.test(result?.receiptTargetLast4||''))button(p,(demoApp?'TEST · ':'')+receiptShareLabel(result.receiptTargetLast4),()=>void sendReceiptWhatsApp(current));
  if(result?.acknowledgement){const receipt=w.document.createElement('p');receipt.textContent=result.acknowledgement;p.append(receipt);}
  if(code!=='cancelled')button(p,d.close,()=>{stopPoll();p.hidden=true;});
 }
-function show(r){if(rkApp){const t=w.localStorage.getItem(key);if(/^[a-f0-9]{64}$/.test(t||'')&&['confirmed','failed','cancelled','expired','pending','verifying','refunded','partially refunded'].includes(r.state))noticeSnapshot={token:t,mode:demoApp?'test':'live',state:r.state};}last=r;if(linkApp&&['expired','cancelled'].includes(r.state)){const t=w.localStorage.getItem(key);if(t)archive(t,r);display('cancelled',r);stopPoll();stopNative();return;}if(terminal(r.state)){w.localStorage.setItem(seen,w.localStorage.getItem(key)||'');display(r.state==='confirmed'?'confirmed':r.state==='refunded'?'refunded':'partial',r);stopPoll();}else if(r.state==='ready'){if(linkApp){const t=w.localStorage.getItem(key);if(t)archive(t,r);stopNative();}display('ready');stopPoll();}else display(r.state==='failed'?'failed':r.canRetry?'unpaid':'pending',r);}
+function show(r){if(linkApp)rememberPayment(w.localStorage.getItem(key),r);if(rkApp){const t=w.localStorage.getItem(key);if(/^[a-f0-9]{64}$/.test(t||'')&&['confirmed','failed','cancelled','expired','pending','verifying','refunded','partially refunded'].includes(r.state))noticeSnapshot={token:t,mode:demoApp?'test':'live',state:r.state};}last=r;if(linkApp&&['expired','cancelled'].includes(r.state)){const t=w.localStorage.getItem(key);if(t)archive(t,r);display('cancelled',r);stopPoll();stopNative();return;}if(terminal(r.state)){w.localStorage.setItem(seen,w.localStorage.getItem(key)||'');display(r.state==='confirmed'?'confirmed':r.state==='refunded'?'refunded':'partial',r);stopPoll();}else if(r.state==='ready'){if(linkApp){const t=w.localStorage.getItem(key);if(t)archive(t,r);stopNative();}display('ready');stopPoll();}else display(r.state==='failed'?'failed':r.canRetry?'unpaid':'pending',r);}
 function stopPoll(){w.clearTimeout(pollTimer);pollTimer=undefined;}
 function schedule(){stopPoll();if(polls>=6||terminal(last?.state))return;pollTimer=w.setTimeout(async()=>{polls++;await check(false);if(!terminal(last?.state)&&last?.state!=='ready')schedule();},Math.min(30000,4000*2**polls));}
 async function check(manual=false){if(active||checking||checkoutActive)return;checking=true;try{const t=w.localStorage.getItem(key);if(!t){if(manual)display('ready');return;}const r=await post({action:'status',token:t});if(manual||terminal(r.state)||r.state!==last?.state)show(r);else last=r;}catch{if(manual)display('error',last);}finally{checking=false;}}
@@ -100,7 +121,7 @@ function receiptShareLabel(last4){
  return (labels[w.document.documentElement.lang]||labels.en)+' · •••• '+last4;
 }
 async function sendReceiptWhatsApp(t){
- if(demoApp||!linkApp||!(/^[a-f0-9]{64}$/.test(t||''))||modeChanged()||active||checking)return;
+ if(!linkApp||!(/^[a-f0-9]{64}$/.test(t||''))||modeChanged()||active||checking)return;
  checking=true;
  try{
   const result=await post({action:'whatsapp_receipt',token:t});
@@ -121,19 +142,24 @@ function askReceipt(amount,purpose){
  const overlay=doc.createElement('div');overlay.id='temple-receipt-prompt';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label',labels.title);overlay.style.cssText='position:fixed;inset:0;z-index:10010;background:#0008;display:flex;align-items:flex-end;justify-content:center;padding:12px;overflow:auto';
  const form=doc.createElement('form');const dark=doc.body.classList?.contains('dark-mode');form.style.cssText='width:100%;max-width:460px;background:'+(dark?'#302620':'#fffaf1')+';color:'+(dark?'#fff3e2':'#36241b')+';border-radius:24px;padding:22px;box-sizing:border-box;font:15px/1.5 system-ui;max-height:90vh;overflow:auto;box-shadow:0 10px 45px #0004';
  const el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
- const h=el('h2',labels.title);h.style.cssText='font:750 22px/1.25 system-ui;margin:0 0 10px';form.append(h,el('strong',format(amount)+' · '+purpose),el('p',labels.note));
+ const h=el('h2',(demoApp?'TEST · ':'')+({hi:'दान की जानकारी',mr:'देणगीची माहिती'}[locale]||'Donation details'));h.style.cssText='font:750 22px/1.25 system-ui;margin:0 0 10px';form.append(h,el('strong',format(amount)+' · '+purpose),el('p',labels.note));
+ const nameLabel=el('label',({hi:'दानकर्ता का नाम',mr:'देणगीदाराचे नाव'}[locale]||'Donor name'));
+ const donor=el('input');donor.id='temple-donor-name';nameLabel.htmlFor=donor.id;donor.maxLength=60;donor.autocomplete='off';donor.type='text';
+ form.append(nameLabel,donor);
  const label=el('label',labels.number);label.htmlFor='temple-receipt-mobile';form.append(label);
- const field=el('input');field.id='temple-receipt-mobile';field.type='tel';field.inputMode='numeric';field.autocomplete='tel-national';field.maxLength=10;field.placeholder='10-digit mobile number';field.style.cssText='width:100%;box-sizing:border-box;min-height:52px;border:1px solid #ba9c76;border-radius:12px;padding:12px;margin:8px 0;font:17px system-ui;background:#fff;color:#32241d';form.append(field);
+ const field=el('input');field.id='temple-receipt-mobile';field.type='tel';field.inputMode='numeric';field.autocomplete='off';field.maxLength=10;field.placeholder='10-digit mobile number';field.style.cssText='width:100%;box-sizing:border-box;min-height:52px;border:1px solid #ba9c76;border-radius:12px;padding:12px;margin:8px 0;font:17px system-ui;background:#fff;color:#32241d';donor.style.cssText=field.style.cssText;form.append(field);
  const agree=el('label');agree.style.cssText='display:flex;gap:10px;align-items:flex-start;padding:10px 0';const cb=el('input');cb.type='checkbox';cb.style.cssText='width:20px;height:20px;flex:none';agree.append(cb,el('span',labels.agree));form.append(agree);
  const error=el('p','');error.setAttribute('role','status');error.style.cssText='color:'+(dark?'#ffb0ac':'#a62e33')+';margin:0;min-height:20px;font-size:13px';form.append(error);
  function action(label,primary,fn){const b=el('button',label);b.type=primary?'submit':'button';b.style.cssText='display:block;width:100%;min-height:49px;padding:10px;margin-top:8px;border-radius:12px;border:1px solid #a48058;background:'+(primary?'#793217':dark?'#3c302a':'#fffaf1')+';color:'+(primary||dark?'#fff':'#793217')+';font:650 15px system-ui';if(fn)b.addEventListener('click',fn);form.append(b);}
- let settled=false;function finish(value){if(settled)return;settled=true;cancelReceiptPrompt=undefined;field.value='';overlay.remove();resolve(value);}
- cancelReceiptPrompt=()=>{finish(null);return true;};action(labels.pay,true);action(labels.skip,false,()=>finish({}));action(labels.close,false,cancelReceiptPrompt);
- form.addEventListener('submit',e=>{e.preventDefault();const value=field.value.trim();if(!/^[6-9]\d{9}$/.test(value)||!cb.checked){error.textContent=labels.invalid+' '+labels.agree;return;}finish({receiptContact:'+91'+value,receiptConsent:true});});
+ let settled=false;function finish(value){if(settled)return;settled=true;cancelReceiptPrompt=undefined;donor.value='';field.value='';overlay.remove();resolve(value);}
+ cancelReceiptPrompt=()=>{finish(null);return true;};action(labels.pay,true);action(labels.close,false,cancelReceiptPrompt);
+ form.addEventListener('submit',e=>{e.preventDefault();const name=(donor.value||'').trim().normalize('NFC');
+ if(!/^\p{L}[\p{L}\p{M} .’'-]{0,59}$/u.test(name)){error.textContent=({hi:'सही नाम भरें',mr:'योग्य नाव भरा'}[locale]||'Enter a valid donor name');return;}
+ const value=field.value.trim();if(!/^[6-9]\d{9}$/.test(value)||!cb.checked){error.textContent=labels.invalid+' '+labels.agree;return;}finish({donorName:name,receiptContact:'+91'+value,receiptConsent:true});});
  overlay.append(form);doc.body.append(overlay);
  });
 }
-async function startLink(raw,purpose,method){if(active||checking||nativeRunning)return;let amount;try{amount=paise(raw);if(!purposes.includes(purpose))throw Error('purpose');}catch{display('invalid');return;}active=true;let endFeedback=paymentFeedback();stopNative();stopPoll();try{let t=w.localStorage.getItem(key);if(t){const old=await post({action:'status',token:t});last=old;if(terminal(old.state)&&w.localStorage.getItem(seen)!==t){show(old);return;}if(terminal(old.state)||['expired','cancelled'].includes(old.state)){archive(t,old);t=null;}else if(old.state!=='ready'){if(old.amount===amount&&old.purpose===purpose&&['all','upi'].includes(old.method)&&old.canRetry&&validHosted(old.shortUrl)){openHosted(old);return;}show(old);return;}}endFeedback();endFeedback=()=>{};const receipt=demoApp?{}:await askReceipt(amount,purpose);if(receipt===null)return;if(modeChanged()){w.location.reload();return;}endFeedback=paymentFeedback();if(!t){t=token();w.localStorage.setItem(key,t);}const r=await post({action:'create',token:t,amount,purpose,currency:'INR',domestic:true,consent:true,method:'all',...(rkApp?{returnApp:'rk'}:{}),...receipt});last=r;if(r.amount===amount&&r.purpose===purpose&&r.canRetry&&validHosted(r.shortUrl)){openHosted(r);return;}show(r);}catch(e){if(e.noAttempt){w.localStorage.removeItem(key);stopNative();stopPoll();last=undefined;display('unavailable',{amount,purpose});}else{display(e.message==='unavailable'?'unavailable':'error',last||{amount,purpose});if(demoApp&&e.message==='demo-auth')demoAuthNotice();}}finally{active=false;endFeedback();}}
+async function startLink(raw,purpose,method){if(active||checking||nativeRunning)return;let amount;try{amount=paise(raw);if(!purposes.includes(purpose))throw Error('purpose');}catch{display('invalid');return;}active=true;let endFeedback=paymentFeedback();stopNative();stopPoll();try{let t=w.localStorage.getItem(key);if(t){const old=await post({action:'status',token:t});last=old;if(terminal(old.state)&&w.localStorage.getItem(seen)!==t){show(old);return;}if(terminal(old.state)||['expired','cancelled'].includes(old.state)){archive(t,old);t=null;}else if(old.state!=='ready'){if(old.amount===amount&&old.purpose===purpose&&['all','upi'].includes(old.method)&&old.canRetry&&validHosted(old.shortUrl)){openHosted(old);return;}show(old);return;}}endFeedback();endFeedback=()=>{};const receipt=await askReceipt(amount,purpose);if(receipt===null)return;if(modeChanged()){w.location.reload();return;}endFeedback=paymentFeedback();if(!t){t=token();w.localStorage.setItem(key,t);}const r=await post({action:'create',token:t,amount,purpose,currency:'INR',domestic:true,consent:true,method:'all',...(rkApp?{returnApp:'rk'}:{}),...receipt});last=r;if(r.amount===amount&&r.purpose===purpose&&r.canRetry&&validHosted(r.shortUrl)){openHosted(r);return;}show(r);}catch(e){if(e.noAttempt){w.localStorage.removeItem(key);stopNative();stopPoll();last=undefined;display('unavailable',{amount,purpose});}else{display(e.message==='unavailable'?'unavailable':'error',last||{amount,purpose});if(demoApp&&e.message==='demo-auth')demoAuthNotice();}}finally{active=false;endFeedback();}}
 function modeChanged(){if(!linkApp)return false;try{return (w.localStorage.getItem(demoMarker)==='1')!==demoApp;}catch{return true;}}
 async function start(raw,purpose,method='upi'){
  if(modeChanged()){w.location.reload();return;}
@@ -181,6 +207,12 @@ function demoAuthNotice(){const p=panel();const note=w.document.createElement('p
 function installDemoControl(){
  if(!linkApp||!w.document?.body||w.document.getElementById('temple-demo-control'))return;
  const doc=w.document;
+ const historyButton=premiumEl('button',demoApp?'TEST · '+pw().history:historyLabel());
+ historyButton.type='button';historyButton.id='seva-history';
+ historyButton.style.cssText='display:block;width:92%;max-width:460px;min-height:48px;margin:16px auto;padding:12px;background:#793217;color:#fff;border:0;border-radius:14px;font:600 16px system-ui';
+ historyButton.addEventListener('click',premiumHistory);
+ const form=doc.querySelector('.seva-pay-form');
+ if(form)form.after(historyButton);else doc.body.append(historyButton);
  const panel=doc.createElement('section');panel.id='temple-demo-control';panel.style.cssText='margin:24px auto;padding:16px;max-width:480px;color:#49301c;background:#fff7e7;border:1px solid #d3b475;border-radius:14px;font:14px/1.5 system-ui;text-align:left';
  const title=doc.createElement('strong');title.textContent=demoApp?'Developer payment testing · TEST MODE':'Developer payment testing';panel.append(title);
  const detail=doc.createElement('p');detail.textContent=demoApp?'No real money. Test mode stays on until you explicitly exit.':'Authorized testing only. Normal donations remain live.';panel.append(detail);
@@ -226,17 +258,43 @@ function premiumResult(code,r,historyToken){
  if(r?.amount)hero.append(premiumEl('div',format(r.amount),'tp-amount'),premiumEl('p',r.purpose||'','tp-muted'));
  hero.append(premiumEl('p',ok?(demoApp?d.test:d.thanks):loading?({hi:'कृपया प्रतीक्षा करें। भुगतान की स्थिति जाँची जा रही है।',mr:'कृपया थांबा. पेमेंटची स्थिती तपासत आहे.'}[w.document.documentElement.lang]||'Checking your payment securely. Please do not pay again.'):closed||refund?old[code]:bad||code==='pending'||code==='error'?d.safe:old[code]||d.missing,'tp-muted'));wrap.append(hero);if(loading){hero.setAttribute('role','status');hero.setAttribute('aria-live','polite');return;}
  if(ok&&r.reference!==celebrated){celebrated=r.reference;try{w.navigator.vibrate?.(25);}catch{}}
- const card=premiumEl('div',undefined,'tp-card');const row=(k,v,parent=card)=>{if(!v)return;const rr=premiumEl('div',undefined,'tp-row');rr.append(premiumEl('span',k,'tp-muted'),premiumEl('span',v));parent.append(rr);};row(d.recipient,'LOK CHARITABLE TRUST');if(ok||refund)row(d.verify,ok?'✓':'—');const details=premiumEl('details');details.append(premiumEl('summary',d.details));row(d.ref,r?.reference,details);row(d.ack,r?.acknowledgement,details);row(d.method,r?.paymentMethod,details);if(r?.paidAt)row(d.date,new Date(r.paidAt*1000).toLocaleString(),details);if(r?.refundedAmount)row(d.refund,format(r.refundedAmount),details);card.append(details);wrap.append(card);
+ const card=premiumEl('div',undefined,'tp-card');const row=(k,v,parent=card)=>{if(!v)return;const rr=premiumEl('div',undefined,'tp-row');rr.append(premiumEl('span',k,'tp-muted'),premiumEl('span',v));parent.append(rr);};if(r?.donorName)row(({hi:'नाम',mr:'नाव'}[w.document.documentElement.lang]||'Name'),r.donorName);row(d.recipient,'LOK CHARITABLE TRUST');if(ok||refund)row(d.verify,ok?'✓':'—');const details=premiumEl('details');details.append(premiumEl('summary',d.details));row(d.ref,r?.reference,details);row(d.ack,r?.acknowledgement,details);row(d.method,r?.paymentMethod,details);if(r?.paidAt)row(d.date,new Date(r.paidAt*1000).toLocaleString(),details);if(r?.refundedAmount)row(d.refund,format(r.refundedAmount),details);card.append(details);wrap.append(card);
  const t=historyToken||w.localStorage.getItem(key);
- if(ok&&t){if(linkApp&&!demoApp&&/^\d{4}$/.test(r?.receiptTargetLast4||''))premiumAction(wrap,receiptShareLabel(r.receiptTargetLast4),()=>void sendReceiptWhatsApp(t));premiumAction(wrap,d.save,()=>receiptRoute(t,'save'));premiumAction(wrap,d.share,()=>receiptRoute(t,'share'),true);}
+ if(ok&&t){if(linkApp&&/^\d{4}$/.test(r?.receiptTargetLast4||''))premiumAction(wrap,(demoApp?'TEST · ':'')+receiptShareLabel(r.receiptTargetLast4),()=>void sendReceiptWhatsApp(t));premiumAction(wrap,d.save,()=>receiptRoute(t,'save'));premiumAction(wrap,d.share,()=>receiptRoute(t,'share'),true);}
  if(!historyToken&&t&&!ok&&!refund&&!closed){premiumAction(wrap,d.check,()=>{if(active||checking||nativeRunning)return;stopNative();premiumResult('loading',r);void check(true);});if(r?.canRetry&&validHosted(r.shortUrl)){premiumAction(wrap,d.retry,()=>{if(!active&&!checking&&!nativeRunning){stopNative();openHosted(r);}},true);premiumAction(wrap,d.cancel,async()=>{if(active||checking||nativeRunning)return;stopNative();stopPoll();checking=true;try{show(await post({action:'cancel',token:t}));}catch{premiumResult('error',last);}finally{checking=false;}},true);}}
  premiumAction(wrap,d.back,()=>{if(!historyToken&&t&&terminal(r?.state)&&w.localStorage.getItem(key)===t){archive(t,r);last=undefined;}premiumClose();},true);
- // Historical donations remain in the private ledger, not the public UI.
+ if(ok||refund)premiumAction(wrap,(demoApp?'TEST · ':'')+d.history,premiumHistory,true);
  if(demoApp||ok||refund)wrap.append(premiumEl('div',demoApp?d.test:d.verify,'tp-screen-footer'));
 }
-function premiumHistory(){
- const d=pw(),wrap=premiumShell();wrap.append(premiumEl('h2',d.history));let entries=[];try{entries=JSON.parse(w.localStorage.getItem(key+'-history')||'[]');}catch{}const t=w.localStorage.getItem(key);entries=entries.filter(e=>Number.isSafeInteger(e.amount)&&e.purpose);if(t&&!entries.some(e=>e.token===t)&&Number.isSafeInteger(last?.amount)&&last?.purpose)entries.unshift({token:t,amount:last.amount,purpose:last.purpose});if(!entries.length)wrap.append(premiumEl('p',d.empty,'tp-muted'));for(const e of entries.slice(0,12)){if(!/^[a-f0-9]{64}$/.test(e.token||''))continue;const card=premiumEl('div',undefined,'tp-card');card.append(premiumEl('strong',[e.amount?format(e.amount):'',e.purpose||d.details].filter(Boolean).join(' · ')));const b=premiumAction(card,d.check,async()=>{b.disabled=true;try{const r=await post({action:'status',token:e.token});const code=r.state==='confirmed'?'confirmed':r.state==='refunded'?'refunded':r.state==='partially refunded'?'partial':r.state==='failed'?'failed':['cancelled','expired'].includes(r.state)?'cancelled':r.state==='ready'?'ready':'pending';premiumResult(code,r,e.token);}catch{card.append(premiumEl('p',lang().error,'tp-muted'));}finally{b.disabled=false;}},true);wrap.append(card);}premiumAction(wrap,d.back,premiumClose,true);
+async function premiumHistory(){
+ if(modeChanged()||active||checking||nativeRunning)return;
+ if(demoApp){try{const auth=await demoRequest({action:'session'});if(auth.mode!=='test'||auth.state!=='authenticated')throw Error('demo-auth');}catch{display('unavailable');demoAuthNotice();return;}}
+ if(modeChanged())return;
+ const d=pw(),wrap=premiumShell();
+ wrap.append(premiumEl('h2',(demoApp?'TEST · ':'')+d.history));
+ const entries=historyRows(),t=w.localStorage.getItem(key);
+ if(t&&!entries.some(e=>e.token===t)&&Number.isSafeInteger(last?.amount)&&last?.purpose)entries.unshift({token:t,amount:last.amount,purpose:last.purpose});
+ if(!entries.length)wrap.append(premiumEl('p',d.empty,'tp-muted'));
+ for(const e of entries){
+  const card=premiumEl('div',undefined,'tp-card');
+  card.append(premiumEl('strong',format(e.amount)+' · '+e.purpose));
+  const state=e.state==='confirmed'?d.success:e.state==='partially refunded'?lang().partial:e.state==='refunded'?d.refund:d.check;
+  const date=e.paidAt?new Date(e.paidAt*1000).toLocaleString('en-IN'):'';
+  card.append(premiumEl('p',[demoApp?'TEST':'',state,date].filter(Boolean).join(' · '),'tp-muted'));
+  const b=premiumAction(card,d.check,async()=>{
+   if(checking)return;
+   checking=true;b.disabled=true;
+   try{
+    const r=await post({action:'status',token:e.token});
+    if(modeChanged()||!wrap.isConnected||panel().hidden)return;
+    rememberPayment(e.token,r);
+    const code=r.state==='partially refunded'?'partial':['cancelled','expired'].includes(r.state)?'cancelled':['confirmed','refunded','failed','ready'].includes(r.state)?r.state:'pending';
+    premiumResult(code,r,e.token);
+   }catch{card.append(premiumEl('p',lang().error,'tp-muted'));}finally{checking=false;b.disabled=false;}
+  },true);wrap.append(card);
+ }
+ premiumAction(wrap,d.back,premiumClose,true);
 }
-if(premiumApp&&w.document?.addEventListener){const recover=()=>{try{if(!modeChanged()&&w.localStorage.getItem(key)&&w.localStorage.getItem(key+'-return'))nativeReturn();}catch{}};if(w.document.readyState==='loading')w.document.addEventListener('DOMContentLoaded',recover,{once:true});else w.setTimeout(recover,0);}
+if(linkApp&&w.document?.addEventListener){const recover=()=>{try{if(!modeChanged()&&w.localStorage.getItem(key)&&w.localStorage.getItem(key+'-return'))nativeReturn();}catch{}};if(w.document.readyState==='loading')w.document.addEventListener('DOMContentLoaded',recover,{once:true});else w.setTimeout(recover,0);}
 return {start,check,load,paise,purposes,format,nativeReturn,nativeResult,noticeSnapshot:()=>rkApp&&!modeChanged()?noticeSnapshot:null,dismissResult:()=>cancelReceiptPrompt?cancelReceiptPrompt():premiumApp?premiumClose():false};
 });

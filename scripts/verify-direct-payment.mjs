@@ -47,10 +47,10 @@ for(const demo of [false,true]){
  const h=linkHarness(demo);
  for(const amount of ['1','2']){
  const pending=h.api.start(amount,'General Seva');
- if(!demo){
+ {
  await new Promise(resolve=>setImmediate(resolve));
  const field=h.nodes.findLast(n=>n.id==='temple-receipt-mobile'),form=h.nodes.findLast(n=>n.submit);
- assert(!field.value);field.value='900000000'+amount;
+ const name=h.nodes.findLast(n=>n.id==='temple-donor-name');assert(!name.value);name.value='श्री राम';assert(!field.value);field.value='900000000'+amount;
  form.submit({preventDefault(){}});assert.equal(h.calls.filter(c=>c.b.action==='create').length,Number(amount)-1);
  h.nodes.findLast(n=>n.type==='checkbox').checked=true;form.submit({preventDefault(){}});
  }
@@ -60,12 +60,28 @@ for(const demo of [false,true]){
  assert.equal(creates.length,2);assert.notEqual(creates[0].b.token,creates[1].b.token);
  assert.deepEqual(creates.map(x=>x.b.amount),[100,200]);
  assert(creates.every(x=>x.url===(demo?'/api/demo-donation-links':'/api/donation-links')));
- assert(creates.every(({b},i)=>demo?!b.receiptContact:b.receiptConsent&&b.receiptContact==='+91900000000'+(i+1)));
+ assert(creates.every(({b},i)=>b.donorName==='श्री राम'&&b.receiptConsent&&b.receiptContact==='+91900000000'+(i+1)));
  assert.equal(h.destinations.length,2);
 }
-for(const label of ['Cancel','Skip this step']){
+for(const label of ['Cancel']){
  const h=linkHarness(),p=h.api.start('1','General Seva');
  h.nodes.find(n=>n.textContent===label).click();await p;
  assert.equal(h.calls.length,label==='Cancel'?0:1);assert(!h.calls[0]?.b.receiptContact);
 }
-console.log('PASS hosted donations: separate contacts, consent, skip, cancel and demo');
+console.log('PASS hosted donations: separate contacts, consent, name, cancel and demo');
+
+const historyModule={exports:{}};
+vm.runInNewContext(src.replace('return {start,check,load,','return {historyRows,rememberPayment,start,check,load,'),{module:historyModule,Intl,AbortSignal,Uint8Array});
+const db=new Map(),browser={navigator:{userAgent:'TempleSeva/22 RadhaKrishnaPay/1'},document:{getElementById:()=>null},localStorage:{getItem:k=>db.get(k)||null,setItem:(k,v)=>db.set(k,v)}};
+for(const test of [false,true,false]){
+ db.set('temple-seva-demo-active-v1',test?'1':'0');
+ const api=historyModule.exports(browser),token=(test?'b':'a').repeat(64);
+ const item={amount:test?100:1100,purpose:'General Seva',state:'confirmed',paidAt:123,contact:'private',...(test?{mode:'test'}:{})};
+ api.rememberPayment(token,item);api.rememberPayment(token,item);
+ api.rememberPayment('c'.repeat(64),{...item,state:'pending'});
+ api.rememberPayment('d'.repeat(64),{...item,mode:test?'live':'test'});
+ assert.equal(api.historyRows().length,1);assert.equal(api.historyRows()[0].amount,item.amount);
+ assert(!JSON.stringify(api.historyRows()).includes('private'));
+ api.rememberPayment(token,{...item,state:'refunded'});assert.equal(api.historyRows()[0].state,'refunded');
+}
+console.log('PASS local history: verified amounts, deduplication, refunds and mode isolation');
