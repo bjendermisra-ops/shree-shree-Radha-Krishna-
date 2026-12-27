@@ -2,6 +2,7 @@
 // A browser reaching these routes should receive only the Google Play redirect.
 export const config = {
   matcher: [
+    '/app', '/app/index', '/app/index.html',
     '/bhakti/watch', '/bhakti/watch.html',
     '/darshan/view', '/darshan/view.html',
     '/open/content', '/open/content.html',
@@ -54,7 +55,7 @@ function installReferrer(path, query) {
     }
   }
 
-  // Legacy /live/watch shares have no video ID. Avoid a network lookup.
+  // An invitation or event-only link has no video ID. Avoid a network lookup.
   return '';
 }
 

@@ -16,6 +16,10 @@ function check(path, referrer = '', method) {
   assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
 }
 
+test('app invitations with and without a trailing slash bypass the legacy waiting page', () => {
+  for (const path of ['/app', '/app/', '/app/index', '/app/index.html', '/app?id=other&referrer=other']) check(path);
+});
+
 test('new live shares and videos retain the video and start time', () => {
   check('/bhakti/watch?v=hWvf_MFjypo', 'bt_v=hWvf_MFjypo&bt_t=0');
   check('/bhakti/watch?v=1pLgOaRIyo4&t=125', 'bt_v=1pLgOaRIyo4&bt_t=125');
@@ -60,7 +64,7 @@ test('only share routes redirect, including HEAD requests and old HTML aliases',
 });
 
 test('plain static hosting also has no web player or script delay', () => {
-  for (const path of config.matcher.filter(p => p.endsWith('.html'))) {
+  for (const path of config.matcher.filter(p => p.endsWith('.html') && !p.startsWith('/app/'))) {
     const html = readFileSync(new URL('../public' + path, import.meta.url), 'utf8');
     assert.ok(html.includes('content="0;url=' + play + '"'));
     assert.doesNotMatch(html, /<script|iframe|continue in browser|youtube\.com/i);
