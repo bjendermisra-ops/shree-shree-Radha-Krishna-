@@ -12,7 +12,7 @@ export const config = {
 
 const store = 'https://play.google.com/store/apps/details?id=com.iskcon.hadapsar.santosh.in';
 const pages = new Set([
-  'aarti-pustak', 'calendar', 'courses', 'daily_darshan', 'global_jap',
+  'aarti-pustak', 'calendar', 'courses', 'katha', 'daily_darshan', 'global_jap',
   'mantras', 'schedule', 'vaishnav-geet', 'bhakti_tube', 'gallery',
   'daily-reflection', 'kids_class', 'media', 'quizhome', 'game', 'about', 'contact-us',
 ]);

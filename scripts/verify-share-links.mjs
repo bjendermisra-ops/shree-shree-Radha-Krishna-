@@ -32,6 +32,7 @@ test('new live shares and videos retain the video and start time', () => {
 
 test('daily darshan, pages, calendar dates and songs retain their typed IDs', () => {
   check('/darshan/view?id=d_12-3', 'dd_id=d_12-3');
+  check('/open/content?type=page&id=katha', 'rk_type=page&rk_id=katha');
   check('/open/content?type=page&id=quizhome', 'rk_type=page&rk_id=quizhome');
   check('/open/content?type=page&id=calendar&date=2028-02-29', 'rk_type=page&rk_id=calendar&rk_date=2028-02-29');
   check('/open/content?type=geet&id=abc.A_1-~', 'rk_type=geet&rk_id=abc.A_1-~');
