@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
+const page=fs.readFileSync(new URL('../public/seva/dono/pay.html',import.meta.url),'utf8');
+const script=[...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
+const make=(dataset={})=>({dataset,events:{},attributes:{},textContent:'',addEventListener(n,f){this.events[n]=f},setAttribute(n,v){this.attributes[n]=v}});
+const amount=Object.assign(make(),{value:'101',validity:{valid:true}}),form=Object.assign(make(),{reportValidity:()=>true}),notice=make(),upi=make(),other=make(),status=make(),buttons=['1','101','501','1001'].map(amount=>make({amount})),languages=['hi','en','mr'].map(lang=>make({lang}));const calls=[];
+const document={documentElement:{},querySelector(s){return {'#amount':amount,'#pay':form,'#notice':notice,'#upi':upi,'#all':other,'#status':status}[s]},querySelectorAll(s){return s==='[data-amount]'?buttons:s==='[data-lang]'?languages:[]}};
+vm.runInNewContext(script,{document,window:{TemplePay:{start(...args){calls.push(args)},check(){calls.push('check')}}},localStorage:{getItem:()=>null,setItem(){}},Intl});
+buttons[2].events.click();assert.equal(amount.value,'501');assert.equal(buttons[2].attributes['aria-pressed'],'true');assert.equal(calls.length,0);assert.match(upi.textContent,/501/);form.events.submit({preventDefault(){}});assert.deepEqual(calls[0],['501','General Seva','upi']);status.events.click();assert.equal(calls[1],'check');
+const category=fs.readFileSync(new URL('../public/seva/dono/temple-runtime.js',import.meta.url),'utf8');assert.match(category,/function openPay[^\n]+scrollIntoView/);assert.doesNotMatch(category,/function openPay[^\n]+TemplePay\.start/);
+console.log('Donation UX regression checks passed; no real transaction.');

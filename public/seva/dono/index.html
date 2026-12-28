@@ -117,8 +117,12 @@ body.dark-mode .cat,body.dark-mode .coord,body.dark-mode .trust span{background:
 body.dark-mode .txt h2,body.dark-mode .nm{color:#f2f2f2}
 body.dark-mode .txt p{color:#b8b8b8}
 </style>
-</head>
-<body><aside style="position:relative;max-width:640px;margin:20px auto;padding:18px;background:#fff5df;border:1px solid #d9ad65;border-radius:20px;color:#652c17;text-align:center"><h2 style="font-size:20px;margin-bottom:8px">General Seva · सुरक्षित ऑनलाइन दान</h2><p style="margin-bottom:12px">Razorpay UPI / QR · LOK CHARITABLE TRUST</p><a href="/seva/dono/pay" style="display:inline-block;background:#872002;color:white;padding:13px 22px;border-radius:12px;font-weight:700">Donate online / ऑनलाइन दान</a></aside>
+<style>
+.general-seva{display:grid;grid-template-columns:48px 1fr;gap:12px;align-items:center;padding:16px;margin:0 0 15px;border:1px solid #c7a05d;border-radius:19px;background:#fff8e8;color:#672e1c;box-shadow:0 3px 14px #6e371511}
+.general-icon{display:grid;place-items:center;width:48px;height:48px;background:#f2e1bd;border-radius:14px;font-size:23px}.general-seva h2{margin:0;font-size:21px;line-height:1.3}.general-seva p{font-size:13px;margin:4px 0;line-height:1.45}.general-recipient{font-size:10px!important;font-weight:800;letter-spacing:.5px}.general-cta{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:10px 15px;background:#7d251c;color:#fff;text-decoration:none;border-radius:12px;font-weight:800}.general-cta:focus-visible{outline:3px solid #b88323;outline-offset:3px}.general-cta:active{opacity:.88}
+.hero-txt{padding-top:8px!important;padding-bottom:12px!important}.hero-ico{display:none}.hero-txt .orn{display:none}body.dark-mode .general-seva{background:#30261e;color:#ffe9bf;border-color:#735b3c}body.dark-mode .general-icon{background:#4a3625}
+</style><script defer src="/seva/dono/temple-native-ui.js?v=1"></script></head>
+<body>
 
 <div id="toast" class="toast" role="status" aria-live="polite"><span id="toast-msg"></span></div>
 
@@ -147,6 +151,7 @@ body.dark-mode .txt p{color:#b8b8b8}
 </header>
 
 <main class="wrap">
+  <section class="general-seva" aria-labelledby="general-title"><div class="general-icon"><i class="fas fa-hand-holding-heart" aria-hidden="true"></i></div><div><h2 id="general-title" data-t="general_title">सामान्य सेवा</h2><p data-t="general_desc">अपनी राशि चुनें · UPI और अन्य भुगतान विकल्प</p><p class="general-recipient">LOK CHARITABLE TRUST</p></div><a class="general-cta" href="/seva/dono/pay"><span data-t="general_cta">ऑनलाइन दान करें</span><i class="fas fa-arrow-right" aria-hidden="true"></i></a></section>
   <div class="note"><i class="fas fa-quote-left"></i><span data-t="note">आपका छोटा-सा सहयोग भी ठाकुर जी की सेवा में अनंत पुण्य प्रदान करता है। कृपया अपनी पसंद की सेवा चुनें।</span></div>
 
   <div class="verse">
@@ -267,6 +272,9 @@ body.dark-mode .txt p{color:#b8b8b8}
       mm_t:"हरे कृष्ण महामंत्र",mm1:M1,mm2:M2,
       share_msg:"🙏 *श्री श्री राधाकृष्ण चंद्र मंदिर - दान आणि सेवा* 🙏\n\n• भगवद्गीता व श्रीमद् भागवत दान: ₹240 पासून\n• मंदिर सेवा: ₹201 पासून\n• गोसेवा: ₹501 पासून\n• टेंपल डेव्हलपमेंट सेवा\n\n॥ हरे कृष्ण हरे कृष्ण कृष्ण कृष्ण हरे हरे ॥\n॥ हरे राम हरे राम राम राम हरे हरे ॥",share_toast:"शेअर केले जात आहे..."}
   };
+  Object.assign(T.hi,{general_title:"सामान्य सेवा",general_desc:"अपनी राशि चुनें · UPI और अन्य भुगतान विकल्प",general_cta:"ऑनलाइन दान करें"});
+  Object.assign(T.en,{general_title:"General Seva",general_desc:"Choose your amount · UPI and other payment methods",general_cta:"Donate online"});
+  Object.assign(T.mr,{general_title:"सामान्य सेवा",general_desc:"रक्कम निवडा · UPI व इतर पेमेंट पर्याय",general_cta:"ऑनलाइन देणगी द्या"});
   var lang="hi";
   function setLang(l){
     if(!T[l]) l="hi"; lang=l; var d=T[l];
