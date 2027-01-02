@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Mandir • AdMob controls</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f4ef;color:#1c3433;font:16px system-ui}main{max-width:620px;margin:auto;padding:26px 16px 40px}header{background:#103e38;color:#fff;border-radius:22px;padding:24px}b{font-size:12px;letter-spacing:2px;color:#f8d293}h1{margin:10px 0;font-size:30px;letter-spacing:-1px}p{line-height:1.55;margin:6px 0;font-size:14px}section{background:white;padding:18px;border:1px solid #e2e3dc;border-radius:18px;margin:16px 0}label{display:flex;justify-content:space-between;align-items:center;gap:9px;padding:12px 0;min-height:52px;font-weight:550;font-size:15px}label+label{border-top:1px solid #eef0ec}input,button,select{font:inherit;min-height:44px;border:1px solid #bbc9c1;border-radius:12px;padding:10px;background:white;color:inherit}input[type=password]{width:100%;margin-bottom:12px}input[type=checkbox]{accent-color:#176e5e;width:26px;min-height:26px;flex-shrink:0}select{max-width:54%}button{font-weight:650;cursor:pointer;flex:1}button.primary{background:#156253;color:white;border:none}button:disabled{opacity:.55}h2{font-size:18px;margin:0 0 8px}footer{display:flex;gap:10px}output{display:block;font-size:14px;padding:10px 4px;font-weight:600;color:#135948}output.bad{color:#a3301c}.bar{background:#f5f4ef;position:sticky;bottom:0;padding:5px 0 14px}small{color:#4d6561;line-height:1.5;display:block}#connect{width:100%}
+</style><main><header><b>MANDIR &nbsp; / &nbsp; ANDROID</b><h1>AdMob controls</h1><p>Manage the app’s ad placements. Changes apply to compatible builds after their next settings refresh.</p></header>
+<section id="login"><label for="token">Admin token</label><input type="password" autocomplete="off" id="token" placeholder="Enter your DevAds admin token"><button class="primary" id="connect">Open controls</button></section>
+<div id="panel" hidden><section><label>Enable ads<input id="enabled" type="checkbox"></label><small>Turn off to stop all formats after refresh. An ad already on screen can finish.</small></section>
+<section><h2>Launch &amp; home</h2><label>App Open during loading<input id="open" type="checkbox"></label><label>30-minute ad-free offer<input id="home" type="checkbox"></label><small>App Open starts from the third launch. The reward requires an explicit choice and completion.</small></section>
+<section><h2>Media actions</h2><label>Ringtone<select id="ringtone"></select></label><label>Wallpaper<select id="wallpaper"></select></label><small>Rewarded offers 30 ad-free minutes. Interstitial runs only after a successful apply. Preview, cancel and permission prompts stay clear.</small>
+<label>Successful applies per ad<select id="every"></select></label><label>Full-screen gap<select id="gap"></select></label><small>Combined media count. Two interstitials maximum per rolling 24 hours. The gap applies to automatic full-screen ads.</small></section>
+<section><h2>Adaptive banner</h2><label>All eligible screens<input id="banner" type="checkbox"></label><label>News<input id="news" type="checkbox"></label><label>Stickers<input id="stickers" type="checkbox"></label><label>Media gallery<input id="media" type="checkbox"></label><small>These three switches can exclude individual screens when banners are enabled.</small></section>
+<footer><button id="reload">Reload</button><button id="logout">Lock</button></footer></div>
+<div class="bar"><output id="status" role="status"></output><footer id="savebar" hidden style="display:none"><button id="save" class="primary">Publish settings</button></footer></div></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),api='/api/devads?mandir=1&admin=1';
+let token='',data,busy=false;
+for(const id of ['ringtone','wallpaper'])for(const [k,t] of Object.entries({off:'Off',reward:'Rewarded',interstitial:'Interstitial'}))$(id).add(new Option(t,k));
+for(const n of [3,4,5,6])$('every').add(new Option(n,n));
+for(const n of [10,15,20,30,60])$('gap').add(new Option(n+' min',n));
+function statusText(t,b=false){$('status').textContent=t;$('status').className=b?'bad':''}
+function show(on){$('panel').hidden=!on;$('login').hidden=on;$('savebar').hidden=!on;$('savebar').style.display=on?'flex':'none'}
+async function run(save=false){
+ if(busy)return;
+ if(!token){token=$('token').value.trim();$('token').value=''}
+ if(!token)return statusText('Enter your token.',true);
+ const next={...data};
+ if(save)for(const k of Object.keys(next)){const field=$(k);if(field)next[k]=field.type==='checkbox'?field.checked:field.valueAsNumber||(['gap','every'].includes(k)?Number(field.value):field.value)}
+ busy=true;document.querySelectorAll('button,input,select').forEach(e=>e.disabled=true);statusText(save?'Publishing…':'Loading…');
+ const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),15000);
+ try{
+ const r=await fetch(api,{method:save?'PUT':'GET',cache:'no-store',signal:ctl.signal,headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:save?JSON.stringify(next):undefined});
+ const x=await r.json();if(r.status===401){show(false);token=''}
+ if(!r.ok||x.schema!==1||typeof x.enabled!=='boolean')throw Error(x.error||'Check the API deployment.');
+ data=x;for(const [k,v] of Object.entries(x)){const f=$(k);if(f){if(f.type==='checkbox')f.checked=v;else f.value=v}}
+ show(true);statusText((save?'Published':'Loaded')+' · Revision '+x.revision+' · Ads '+(x.enabled?'on':'off'));
+ }catch(e){if($('panel').hidden)token='';statusText(e.message,true)}
+ finally{clearTimeout(timer);busy=false;document.querySelectorAll('button,input,select').forEach(e=>e.disabled=false)}
+}
+$('connect').onclick=$('reload').onclick=()=>run();$('save').onclick=()=>run(true);$('token').onkeydown=e=>{if(e.key==='Enter')run()};$('panel').onchange=()=>statusText('Unsaved changes');$('logout').onclick=()=>{token='';data=null;show(false);statusText('Locked')};
+</script></html>
