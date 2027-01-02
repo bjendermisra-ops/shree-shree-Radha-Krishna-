@@ -175,7 +175,7 @@ async function prune(auth){
 }
 async function handler(req,res) {
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Robots-Tag','noindex, nofollow');
-  if(req.method==='GET'&&req.query?.op==='panel-status')return res.status(200).json({sessionValidation:true,panel:!!browserKey(),senderConfigured:!!key()});
+  if(req.method==='GET'&&req.query?.op==='panel-status')return res.status(200).json({directPanel:true,sessionValidation:true,panel:!!browserKey(),senderConfigured:!!key()});
   if(req.method!=='POST')return fail(res,405,'Method Not Allowed');
   const input=req.body||{};
   if(['pair','session','lock'].includes(input.op)){
@@ -185,10 +185,15 @@ async function handler(req,res) {
       return res.status(200).json({locked:true});
     }
     if(input.op==='pair'){
-      if(!browserKey()||typeof input.token!=='string'||!/^[a-f0-9]{64}$/.test(input.token)||!equal(digest(input.token).toString('hex'),browserKey()))return fail(res,401,'Invalid private link');
-      const expires=String(Date.now()+2592000000);
-      res.setHeader('Set-Cookie','__Host-mandirPush='+expires+'.'+signExpiry(expires)+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000');
-    }else if(!session(req))return fail(res,401,'Private link required');
+      const token=input.token;
+      if(!browserKey()||typeof token!=='string'||!/^(?:[a-f0-9]{32}|[a-f0-9]{64})$/.test(token))return fail(res,401,'Invalid link');
+      const [until,hash]=(process.env.MANDIR_PHONE_INVITE||'').split(':');
+      const fingerprint=digest(token).toString('hex');
+      const invite=token.length===32 && Number(until)>Date.now() && equal(fingerprint,hash);
+      if(!invite && !(token.length===64 && equal(fingerprint,browserKey())))return fail(res,401,'Invalid or expired link');
+      const expires=String(Date.now()+15552000000);
+      res.setHeader('Set-Cookie','__Host-mandirPush='+expires+'.'+signExpiry(expires)+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=15552000');
+    }else if(!session(req))return fail(res,401,'Connect this browser first');
     return res.status(200).json({success:true,configured:input.op==='session'?await validateSender():!!key()});
   }
   if(!key()||(!process.env.FCM_ADMIN_KEY&&!browserKey()))return fail(res,503,'Notification service is not configured');
