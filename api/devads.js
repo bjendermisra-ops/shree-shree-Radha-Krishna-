@@ -26,6 +26,10 @@ if(valid.size)await d.collection('events').bulkWrite([...valid.values()].map(e=>
 // Isolated AdMob routing for Android builds that opt into schema 1.
 const initialAds = {schema:1,revision:0,enabled:true,open:true,banner:true,home:true,
   ringtone:'reward',wallpaper:'reward',news:true,stickers:true,media:true,gap:10,every:3};
+const timing24={every24:1,gap24:2};
+function validateTiming(x){
+  return [1,2,3,4,5,6].includes(x.every24)&&[2,3,5,10,15,20,30,60].includes(x.gap24);
+}
 function validAds(x){
   return x && Object.keys(x).length===Object.keys(initialAds).length &&
     Object.keys(initialAds).every(k=>Object.hasOwn(x,k)&&typeof x[k]===typeof initialAds[k]) &&
@@ -39,24 +43,29 @@ async function mandirControl(req,res,d){
   if(!d)return res.status(503).json({error:'Database unavailable'});
   const c=d.collection('mandir_ads_v1'),_id='android';
   if(req.method==='GET'){
-    const x=(await c.findOne({_id}))?.settings??initialAds;
+    const record=await c.findOne({_id});const x=record?.settings??initialAds;
     if(!validAds(x))return res.status(503).json({error:'Invalid configuration'});
     if(!admin)res.setHeader('Cache-Control','public, max-age=15, s-maxage=60');
-    return res.status(200).json(x);
+    return res.status(200).json(admin||req.query.v==='24'?{...x,...(validateTiming(record?.timing||{})?record.timing:timing24)}:x);
   }
   if(!admin||req.method!=='PUT')return res.status(405).json({error:'Method not allowed'});
   if(!/^application\/json\b/i.test(req.headers['content-type']||''))return res.status(415).json({error:'JSON required'});
-  const x=body(req,2048);
+  const input=body(req,2048);
+  if(!input||typeof input!=='object')return res.status(400).json({error:'Invalid settings'});
+  const {gap24,every24,...x}=input;
+  const timing=gap24===undefined&&every24===undefined?null:{gap24,every24};
+  if(timing&&!validateTiming(timing))return res.status(400).json({error:'Invalid timing'});
   if(!validAds(x))return res.status(400).json({error:'Invalid settings'});
   const settings={...x,revision:x.revision+1};
+  const patch=timing?{settings,timing}:{settings};
   try{
-    if(x.revision===0)await c.insertOne({_id,settings});
+    if(x.revision===0)await c.insertOne({_id,...patch});
     else {
-      const result=await c.updateOne({_id,'settings.revision':x.revision},{$set:{settings}});
+      const result=await c.updateOne({_id,'settings.revision':x.revision},{$set:patch});
       if(!result.matchedCount)return res.status(409).json({error:'Settings changed. Reload before saving.'});
     }
   }catch(e){if(e.code===11000)return res.status(409).json({error:'Settings changed. Reload before saving.'});throw e}
-  return res.status(200).json(settings);
+  return res.status(200).json({...settings,...timing});
 }
 
 export default async function handler(req,res){res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','no-store');try{
@@ -74,4 +83,5 @@ if(method==='GET'||method==='HEAD'){const c=await config(d);res.setHeader('Cache
 if(method==='POST')return await acceptEvents(req,res,d);
 return res.status(405).json({error:'method_not_allowed'})
 }catch(e){if(e instanceof SyntaxError||/^Invalid|^Body too large/.test(e.message||''))return res.status(400).json({error:String(e.message).slice(0,150)});console.error('DevAds',e.name);return res.status(503).json({error:'service_unavailable'})}}
+
 
