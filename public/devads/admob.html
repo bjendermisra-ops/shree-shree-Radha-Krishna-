@@ -7,7 +7,7 @@
 <div id="panel" hidden><section><label>Enable ads<input id="enabled" type="checkbox"></label><small>Turn off to stop all formats after refresh. An ad already on screen can finish.</small></section>
 <section><h2>Launch &amp; home</h2><label>App Open on launch and eligible returns (v24+)<input id="open" type="checkbox"></label><label>30-minute ad-free offer<input id="home" type="checkbox"></label><small>App Open starts from the third launch. The reward requires an explicit choice and completion.</small></section>
 <section><h2>Media actions</h2><label>Ringtone<select id="ringtone"></select></label><label>Wallpaper<select id="wallpaper"></select></label><small>Rewarded offers 30 ad-free minutes. Interstitial runs only after a successful apply. Preview, cancel and permission prompts stay clear.</small>
-<label>v24+ · Successful applies per ad<select id="every24"></select></label><label>v24+ · Full-screen gap<select id="gap24"></select></label><label>v21–23 · Successful applies per ad<select id="every"></select></label><label>v21–23 · Full-screen gap<select id="gap"></select></label><small>Combined media count. Two interstitials maximum per rolling 24 hours. The gap applies to automatic full-screen ads.</small></section>
+<label>v24+ · Successful applies per ad<select id="every24"></select></label><label>v24+ · Full-screen gap<select id="gap24"></select></label><label>v21–23 · Successful applies per ad<select id="every"></select></label><label>v21–23 · Full-screen gap<select id="gap"></select></label><small>Combined media count. Two interstitials maximum per rolling 24 hours. Automatic full-screen ads share this gap. v25 supports 30 seconds. v24 keeps a 2 minute minimum.</small></section>
 <section><h2>Adaptive banner</h2><label>All eligible screens<input id="banner" type="checkbox"></label><label>News<input id="news" type="checkbox"></label><label>Stickers<input id="stickers" type="checkbox"></label><label>Media gallery<input id="media" type="checkbox"></label><small>These three switches can exclude individual screens when banners are enabled.</small></section>
 <footer><button id="reload">Reload</button><button id="logout">Lock</button></footer></div>
 <div class="bar"><output id="status" role="status"></output><footer id="savebar" hidden style="display:none"><button id="save" class="primary">Publish settings</button></footer></div></main>
@@ -17,7 +17,7 @@ const $=id=>document.getElementById(id),api='/api/devads?mandir=1&admin=1';
 let token='',data,busy=false;
 for(const id of ['ringtone','wallpaper'])for(const [k,t] of Object.entries({off:'Off',reward:'Rewarded',interstitial:'Interstitial'}))$(id).add(new Option(t,k));
 for(const n of [1,2,3,4,5,6])$('every24').add(new Option(n,n));
-for(const n of [2,3,5,10,15,20,30,60])$('gap24').add(new Option(n+' min',n));
+for(const n of [0.5,1,2,3,5,10,15,20,30,60])$('gap24').add(new Option(n===0.5?'30 sec':n+' min',n));
 for(const n of [3,4,5,6])$('every').add(new Option(n,n));
 for(const n of [10,15,20,30,60])$('gap').add(new Option(n+' min',n));
 function statusText(t,b=false){$('status').textContent=t;$('status').className=b?'bad':''}
