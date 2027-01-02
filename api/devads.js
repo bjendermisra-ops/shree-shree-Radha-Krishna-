@@ -25,7 +25,7 @@ async function acceptEvents(req,res,d){if(!d||!(await config(d)).analytics)retur
 if(valid.size)await d.collection('events').bulkWrite([...valid.values()].map(e=>({updateOne:{filter:{_id:e._id},update:{$setOnInsert:e},upsert:true}})),{ordered:false});return res.status(200).json({accepted:valid.size})}
 // Isolated AdMob routing for Android builds that opt into schema 1.
 const initialAds = {schema:1,revision:0,enabled:true,open:true,banner:true,home:true,
-  ringtone:'reward',wallpaper:'reward',news:true,stickers:true,media:true,gap:10,every:3};
+  ringtone:'interstitial',wallpaper:'interstitial',news:true,stickers:true,media:true,gap:10,every:3};
 const timing24={every24:1,gap24:0.5};
 function validateTiming(x){
   return [1,2,3,4,5,6].includes(x.every24)&&[0.5,1,2,3,5,10,15,20,30,60].includes(x.gap24);
@@ -37,6 +37,17 @@ function validAds(x){
     [x.ringtone,x.wallpaper].every(v=>['off','reward','interstitial'].includes(v)) &&
     [10,15,20,30,60].includes(x.gap) && [3,4,5,6].includes(x.every);
 }
+function validSlots(slots){
+  if(!Array.isArray(slots)||slots.length>64)return false;
+  const seen=new Set();
+  return slots.every(x=>{
+    if(!x||typeof x!=='object'||Object.keys(x).length!==3||typeof x.page!=='string'||typeof x.button!=='string'||
+      x.page.length>120||!/^([a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.html$/.test(x.page)||
+      /kids|payment|donat|checkout|privacy|terms|admin|login|receipt|razorpay|granth-daan|temple-development|seva-|\/seva\/|^seva\/|(^|\/)pay[._/-]|japa|global_jap|darshan|bhakti_tube|aarti|mantras|vaishnav-geet|sadhana|return/i.test(x.page)||
+      !/^[A-Za-z][A-Za-z0-9_-]{0,47}$/.test(x.button)||!['reward','interstitial','off'].includes(x.format))return false;
+    const key=x.page+'#'+x.button;if(seen.has(key))return false;seen.add(key);return true;
+  });
+}
 async function mandirControl(req,res,d){
   const admin=req.query.admin==='1';
   if(admin&&!auth(req))return res.status(401).json({error:'Invalid admin token'});
@@ -46,18 +57,23 @@ async function mandirControl(req,res,d){
     const record=await c.findOne({_id});const x=record?.settings??initialAds;
     if(!validAds(x))return res.status(503).json({error:'Invalid configuration'});
     if(!admin)res.setHeader('Cache-Control','public, max-age=15, s-maxage=60');
-    return res.status(200).json(admin||['24','25'].includes(req.query.v)?{...x,...(validateTiming(record?.timing||{})?record.timing:timing24)}:x);
+    const newer=admin||req.query.v==='27';
+    const out=newer||['24','25'].includes(req.query.v)?{...x,...(validateTiming(record?.timing||{})?record.timing:timing24)}:x;
+    if(newer)out.slots=validSlots(record?.slots)?record.slots:[];
+    return res.status(200).json(out);
   }
   if(!admin||req.method!=='PUT')return res.status(405).json({error:'Method not allowed'});
   if(!/^application\/json\b/i.test(req.headers['content-type']||''))return res.status(415).json({error:'JSON required'});
-  const input=body(req,2048);
+  const input=body(req,20000);
   if(!input||typeof input!=='object')return res.status(400).json({error:'Invalid settings'});
-  const {gap24,every24,...x}=input;
+  const {gap24,every24,slots,...x}=input;
+  if(slots!==undefined&&!validSlots(slots))return res.status(400).json({error:'Check page names, button IDs, protected pages and duplicate placements.'});
   const timing=gap24===undefined&&every24===undefined?null:{gap24,every24};
   if(timing&&!validateTiming(timing))return res.status(400).json({error:'Invalid timing'});
   if(!validAds(x))return res.status(400).json({error:'Invalid settings'});
   const settings={...x,revision:x.revision+1};
   const patch=timing?{settings,timing}:{settings};
+  if(slots!==undefined)patch.slots=slots;
   try{
     if(x.revision===0)await c.insertOne({_id,...patch});
     else {
@@ -65,7 +81,7 @@ async function mandirControl(req,res,d){
       if(!result.matchedCount)return res.status(409).json({error:'Settings changed. Reload before saving.'});
     }
   }catch(e){if(e.code===11000)return res.status(409).json({error:'Settings changed. Reload before saving.'});throw e}
-  return res.status(200).json({...settings,...timing});
+  return res.status(200).json({...settings,...timing,...(slots===undefined?{}:{slots})});
 }
 
 export default async function handler(req,res){res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','no-store');try{
@@ -83,5 +99,6 @@ if(method==='GET'||method==='HEAD'){const c=await config(d);res.setHeader('Cache
 if(method==='POST')return await acceptEvents(req,res,d);
 return res.status(405).json({error:'method_not_allowed'})
 }catch(e){if(e instanceof SyntaxError||/^Invalid|^Body too large/.test(e.message||''))return res.status(400).json({error:String(e.message).slice(0,150)});console.error('DevAds',e.name);return res.status(503).json({error:'service_unavailable'})}}
+
 
 
