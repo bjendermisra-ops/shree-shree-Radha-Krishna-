@@ -23,8 +23,45 @@ function mime(buf){if(buf.length>=8&&buf.subarray(0,8).equals(Buffer.from('89504
 function settingReady(){return !!process.env.DEVADS_MONGODB_URI&&(process.env.DEVADS_ADMIN_TOKEN||'').length>=32}
 async function acceptEvents(req,res,d){if(!d||!(await config(d)).analytics)return res.status(200).json({accepted:0,disabled:true});const salt=process.env.DEVADS_ADMIN_TOKEN;if(!salt||salt.length<32)return res.status(503).json({error:'analytics_not_configured'});const input=body(req,131072);if(!Array.isArray(input.events)||input.events.length>200)return res.status(400).json({error:'invalid_events'});const now=Date.now(),hour=Math.floor(now/3600000);const rawIP=String(req.headers['x-vercel-forwarded-for']||req.socket?.remoteAddress||'unknown').split(',')[0].trim();const bucket=createHmac('sha256',salt).update(hour+'|'+rawIP).digest('hex');const quota=await d.collection('limits').findOneAndUpdate({_id:bucket},{$inc:{n:Math.max(1,input.events.length)},$setOnInsert:{expiresAt:new Date(now+7200000)}},{upsert:true,returnDocument:'after'});if(quota.n>1500)return res.status(429).json({error:'rate_limited'});const c=await config(d),byId=new Map(c.campaigns.map(x=>[x.id,x]));const valid=new Map();for(const e of input.events){const cam=byId.get(e?.campaign);if(!cam||!UUID.test(e.eventId||'')||!APPID.test(e.app||'')||!ID.test(e.placement||'')||!['impression','click'].includes(e.type)||!int(e.time,now-7*86400000,now+300000)||e.time<cam.start||e.time>=cam.end||(cam.apps.length&&!cam.apps.includes(e.app))||(cam.placements.length&&!cam.placements.includes(e.placement)))continue;valid.set(e.eventId,{_id:e.eventId,campaign:e.campaign,app:e.app,placement:e.placement,type:e.type,time:new Date(e.time),expiresAt:new Date(e.time+30*86400000)})}
 if(valid.size)await d.collection('events').bulkWrite([...valid.values()].map(e=>({updateOne:{filter:{_id:e._id},update:{$setOnInsert:e},upsert:true}})),{ordered:false});return res.status(200).json({accepted:valid.size})}
+// Isolated AdMob routing for Android builds that opt into schema 1.
+const initialAds = {schema:1,revision:0,enabled:true,open:true,banner:true,home:true,
+  ringtone:'reward',wallpaper:'reward',news:true,stickers:true,media:true,gap:10,every:3};
+function validAds(x){
+  return x && Object.keys(x).length===Object.keys(initialAds).length &&
+    Object.keys(initialAds).every(k=>Object.hasOwn(x,k)&&typeof x[k]===typeof initialAds[k]) &&
+    x.schema===1 && Number.isSafeInteger(x.revision) && x.revision>=0 &&
+    [x.ringtone,x.wallpaper].every(v=>['off','reward','interstitial'].includes(v)) &&
+    [10,15,20,30,60].includes(x.gap) && [3,4,5,6].includes(x.every);
+}
+async function mandirControl(req,res,d){
+  const admin=req.query.admin==='1';
+  if(admin&&!auth(req))return res.status(401).json({error:'Invalid admin token'});
+  if(!d)return res.status(503).json({error:'Database unavailable'});
+  const c=d.collection('mandir_ads_v1'),_id='android';
+  if(req.method==='GET'){
+    const x=(await c.findOne({_id}))?.settings??initialAds;
+    if(!validAds(x))return res.status(503).json({error:'Invalid configuration'});
+    if(!admin)res.setHeader('Cache-Control','public, max-age=15, s-maxage=60');
+    return res.status(200).json(x);
+  }
+  if(!admin||req.method!=='PUT')return res.status(405).json({error:'Method not allowed'});
+  if(!/^application\/json\b/i.test(req.headers['content-type']||''))return res.status(415).json({error:'JSON required'});
+  const x=body(req,2048);
+  if(!validAds(x))return res.status(400).json({error:'Invalid settings'});
+  const settings={...x,revision:x.revision+1};
+  try{
+    if(x.revision===0)await c.insertOne({_id,settings});
+    else {
+      const result=await c.updateOne({_id,'settings.revision':x.revision},{$set:{settings}});
+      if(!result.matchedCount)return res.status(409).json({error:'Settings changed. Reload before saving.'});
+    }
+  }catch(e){if(e.code===11000)return res.status(409).json({error:'Settings changed. Reload before saving.'});throw e}
+  return res.status(200).json(settings);
+}
+
 export default async function handler(req,res){res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','no-store');try{
 const q=req.query||{},method=req.method,d=await db();
+if(q.mandir==='1')return await mandirControl(req,res,d);
 if(q.admin==='1'){
 if(!settingReady())return res.status(503).json({error:'Configure DEVADS_MONGODB_URI and DEVADS_ADMIN_TOKEN in Vercel'});if(!auth(req))return res.status(401).json({error:'unauthorized'});
 if(method==='GET'){const since=new Date(Date.now()-30*86400000);const stats=await d.collection('events').aggregate([{$match:{time:{$gte:since}}},{$group:{_id:{campaign:'$campaign',app:'$app',type:'$type'},count:{$sum:1}}},{$limit:3000}]).toArray();return res.status(200).json({config:await config(d),stats})}
@@ -37,3 +74,4 @@ if(method==='GET'||method==='HEAD'){const c=await config(d);res.setHeader('Cache
 if(method==='POST')return await acceptEvents(req,res,d);
 return res.status(405).json({error:'method_not_allowed'})
 }catch(e){if(e instanceof SyntaxError||/^Invalid|^Body too large/.test(e.message||''))return res.status(400).json({error:String(e.message).slice(0,150)});console.error('DevAds',e.name);return res.status(503).json({error:'service_unavailable'})}}
+
