@@ -9,7 +9,16 @@ const MAX_DATA_BYTES = 1900; // topic messages have a smaller payload budget
 const key = () => process.env.RADHA_FCM_PRIVATE_KEY?.replace(/\\n/g, '\n');
 const digest = value => crypto.createHash('sha256').update(value).digest();
 const equal = (a,b) => typeof a === 'string' && typeof b === 'string' && crypto.timingSafeEqual(digest(a),digest(b));
-const admin = req => !!process.env.FCM_ADMIN_KEY && equal(req.headers['x-admin-key'],process.env.FCM_ADMIN_KEY);
+const browserKey=()=>process.env.MANDIR_PANEL_DIGEST||'';
+const origin='https://www.srisriradhakrishnachandra.online';
+const fromPanel=req=>req.headers.origin===origin && req.headers['x-mandir-panel']==='1';
+function session(req){
+  if(!fromPanel(req)||!browserKey())return false;
+  const v=(req.headers.cookie||'').match(/(?:^|; *)__Host-mandirPush=(\d{13})\.([a-f0-9]{64})(?:;|$)/);
+  return !!v&&Number(v[1])>Date.now()&&equal(v[2],signExpiry(v[1]));
+}
+function signExpiry(expires){return crypto.createHmac('sha256',browserKey()).update('notify:'+expires).digest('hex')}
+const admin = req => session(req) || !!process.env.FCM_ADMIN_KEY && equal(req.headers['x-admin-key'],process.env.FCM_ADMIN_KEY);
 const validId = id => typeof id === 'string' && /^\d{13}-[a-f0-9]{24}$/.test(id);
 const stamp = id => Number(id.slice(0,13));
 const expired = id => !validId(id) || Date.now()-stamp(id)>RETENTION || stamp(id)>Date.now()+60000;
@@ -142,9 +151,23 @@ async function prune(auth){
 }
 async function handler(req,res) {
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Robots-Tag','noindex, nofollow');
+  if(req.method==='GET'&&req.query?.op==='panel-status')return res.status(200).json({panel:!!browserKey(),senderConfigured:!!key()});
   if(req.method!=='POST')return fail(res,405,'Method Not Allowed');
-  if(!key()||!process.env.FCM_ADMIN_KEY)return fail(res,503,'Notification service is not configured');
   const input=req.body||{};
+  if(['pair','session','lock'].includes(input.op)){
+    if(!fromPanel(req))return fail(res,403,'Open the official notification page');
+    if(input.op==='lock'){
+      res.setHeader('Set-Cookie','__Host-mandirPush=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
+      return res.status(200).json({locked:true});
+    }
+    if(input.op==='pair'){
+      if(!browserKey()||typeof input.token!=='string'||!/^[a-f0-9]{64}$/.test(input.token)||!equal(digest(input.token).toString('hex'),browserKey()))return fail(res,401,'Invalid private link');
+      const expires=String(Date.now()+2592000000);
+      res.setHeader('Set-Cookie','__Host-mandirPush='+expires+'.'+signExpiry(expires)+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000');
+    }else if(!session(req))return fail(res,401,'Private link required');
+    return res.status(200).json({success:true,configured:!!key()});
+  }
+  if(!key()||(!process.env.FCM_ADMIN_KEY&&!browserKey()))return fail(res,503,'Notification service is not configured');
   if(input.op==='receipt')return recordReceipt(input,res);
   if(input.op==='feed')return feed(res);
   if(!admin(req))return fail(res,401,'Admin authentication required');
