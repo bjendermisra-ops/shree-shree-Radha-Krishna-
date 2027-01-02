@@ -310,7 +310,8 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
   <span class="status-chip"><i></i> <span data-i="serverOn"></span></span>
 </header>
 
-<main class="wrap">
+<div class="wrap" id="accessBox"><section class="panel"><strong id="accessMsg" role="status">Checking access…</strong> <button id="lockPanel" hidden style="padding:8px 14px;border-radius:12px;cursor:pointer" type="button">Lock</button></section></div>
+<main class="wrap" id="privatePanel" style="display:none">
 
   <!-- ================= FORM ================= -->
   <section class="panel">
@@ -359,8 +360,6 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
       </div>
 
       <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="importantPush" style="width:auto"> Important alert / महत्वपूर्ण सूचना (24h delivery window)</label>
-      <label for="adminCredential">Admin key</label>
-      <input id="adminCredential" type="password" required autocomplete="off">
       <button type="submit" id="submitBtn" class="send"></button>
     </form>
 
@@ -412,6 +411,31 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
 </main>
 
 <script>
+    let panelReady=false;
+    async function access(op, token) {
+      return fetch('/api/send-push',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','x-mandir-panel':'1'},body:JSON.stringify({op,token})});
+    }
+    async function unlock(){
+      const secret=location.hash.match(/^#pair=([a-f0-9]{64})$/);
+      const msg=document.getElementById('accessMsg');
+      if(secret)history.replaceState(null,'',location.pathname);
+      try{
+        if(secret)await access('pair',secret[1]);
+        const res=await access('session');
+        if(!res.ok){msg.textContent='Locked · अपनी private file से खोलें';return}
+        const state=await res.json();
+        document.getElementById('lockPanel').hidden=false;
+        panelReady=state.success&&state.configured;
+        msg.textContent=panelReady?'Private access active':'Firebase sender setup pending · भेजना अभी बंद है';
+        document.getElementById('privatePanel').style.display='';
+      }catch(e){msg.textContent='Connection unavailable. Reload to retry.'}
+    }
+    document.getElementById('lockPanel').onclick=async()=>{
+        panelReady=false;document.getElementById('privatePanel').style.display='none';
+        try{if((await access('lock')).ok){location.reload();return}}catch(e){}
+        document.getElementById('accessMsg').textContent='Lock failed. Check connection and retry.';
+    };
+    unlock();
     // ================= भाषाएँ / Languages =================
     const I18N = {
         hi: {
@@ -690,6 +714,7 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
 
     // ================= भेजना (हमेशा सभी भक्तों को) =================
     async function handleSendPush(e) {
+        if(!panelReady){e.preventDefault();alert("Private access or Firebase setup required");return;}
         e.preventDefault();
 
         const btn = document.getElementById('submitBtn');
@@ -716,7 +741,7 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
         try {
             const response = await fetch('/api/send-push', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'x-admin-key': document.getElementById('adminCredential').value },
+                headers: { 'Content-Type': 'application/json', 'x-mandir-panel':'1' },
                 body: JSON.stringify({ title, body, imageUrl, actionUrl, topic, isLoudAlert: document.getElementById('importantPush').checked })
             });
 
@@ -758,11 +783,11 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
     }
     async function refreshDelivery(){
       const out=document.getElementById('metricResult'),btn=document.getElementById('metricRefresh');
-      const campaignId=document.getElementById('metricCampaign').value.trim(),key=document.getElementById('adminCredential').value;
-      if(!campaignId||!key){out.textContent='Enter campaign ID and admin key.';return;}
+      const campaignId=document.getElementById('metricCampaign').value.trim();
+      if(!campaignId){out.textContent='Enter campaign ID.';return;}
       btn.disabled=true;out.textContent='Checking…';
       try{
-        const r=await fetch('/api/send-push',{method:'POST',headers:{'Content-Type':'application/json','x-admin-key':key},body:JSON.stringify({op:'stats',campaignId})});
+        const r=await fetch('/api/send-push',{method:'POST',headers:{'Content-Type':'application/json','x-mandir-panel':'1'},body:JSON.stringify({op:'stats',campaignId})});
         const d=await r.json();
         if(!r.ok||!d.success){out.textContent=d.reason||'Delivery report unavailable';return;}
         out.textContent='Received: '+d.received+' | Posted: '+d.posted+' | Opened: '+d.opened+' — V31 app acknowledgements only; total audience unknown.';
