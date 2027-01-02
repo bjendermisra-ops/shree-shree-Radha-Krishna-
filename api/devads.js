@@ -37,6 +37,7 @@ function validAds(x){
     [x.ringtone,x.wallpaper].every(v=>['off','reward','interstitial'].includes(v)) &&
     [10,15,20,30,60].includes(x.gap) && [3,4,5,6].includes(x.every);
 }
+const iconChoices=['classic','darshan','sunrise','midnight','lotus'];
 function validSlots(slots){
   if(!Array.isArray(slots)||slots.length>64)return false;
   const seen=new Set();
@@ -57,8 +58,10 @@ async function mandirControl(req,res,d){
     const record=await c.findOne({_id});const x=record?.settings??initialAds;
     if(!validAds(x))return res.status(503).json({error:'Invalid configuration'});
     if(!admin)res.setHeader('Cache-Control','public, max-age=15, s-maxage=60');
-    const newer=admin||req.query.v==='27';
+    const icons=admin||req.query.v==='28';
+    const newer=icons||req.query.v==='27';
     const out=newer||['24','25'].includes(req.query.v)?{...x,...(validateTiming(record?.timing||{})?record.timing:timing24)}:x;
+    if(icons)out.launcherIcon=iconChoices.includes(record?.launcherIcon)?record.launcherIcon:"classic";
     if(newer)out.slots=validSlots(record?.slots)?record.slots:[];
     return res.status(200).json(out);
   }
@@ -66,7 +69,8 @@ async function mandirControl(req,res,d){
   if(!/^application\/json\b/i.test(req.headers['content-type']||''))return res.status(415).json({error:'JSON required'});
   const input=body(req,20000);
   if(!input||typeof input!=='object')return res.status(400).json({error:'Invalid settings'});
-  const {gap24,every24,slots,...x}=input;
+  const {gap24,every24,slots,launcherIcon,...x}=input;
+  if(launcherIcon!==undefined&&!iconChoices.includes(launcherIcon))return res.status(400).json({error:'Invalid launcher icon'});
   if(slots!==undefined&&!validSlots(slots))return res.status(400).json({error:'Check page names, button IDs, protected pages and duplicate placements.'});
   const timing=gap24===undefined&&every24===undefined?null:{gap24,every24};
   if(timing&&!validateTiming(timing))return res.status(400).json({error:'Invalid timing'});
@@ -74,6 +78,7 @@ async function mandirControl(req,res,d){
   const settings={...x,revision:x.revision+1};
   const patch=timing?{settings,timing}:{settings};
   if(slots!==undefined)patch.slots=slots;
+  if(launcherIcon!==undefined)patch.launcherIcon=launcherIcon;
   try{
     if(x.revision===0)await c.insertOne({_id,...patch});
     else {
@@ -81,7 +86,7 @@ async function mandirControl(req,res,d){
       if(!result.matchedCount)return res.status(409).json({error:'Settings changed. Reload before saving.'});
     }
   }catch(e){if(e.code===11000)return res.status(409).json({error:'Settings changed. Reload before saving.'});throw e}
-  return res.status(200).json({...settings,...timing,...(slots===undefined?{}:{slots})});
+  return res.status(200).json({...settings,...timing,...(launcherIcon===undefined?{}:{launcherIcon}),...(slots===undefined?{}:{slots})});
 }
 
 export default async function handler(req,res){res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','no-store');try{
