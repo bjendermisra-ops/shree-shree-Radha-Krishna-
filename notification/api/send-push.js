@@ -173,14 +173,7 @@ async function prune(auth){
     if(Object.keys(updates).length)await rt(ROOT,{method:'PATCH',data:updates},auth);
   }catch{}
 }
-let checkPromise;
 async function handler(req,res) {
-  // Temporary non-delivery commissioning check. No user input goes to Google.
-  if(req.method==='GET' && req.query?.op==='ed620bb4f59a9f074505e906f428119e' && Date.now()<1798884641000){
-    res.setHeader('Cache-Control','no-store');
-    checkPromise ??= validateSender();
-    return res.status(200).json({validated:await checkPromise});
-  }
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Robots-Tag','noindex, nofollow');
   if(req.method==='GET'&&req.query?.op==='panel-status')return res.status(200).json({sessionValidation:true,panel:!!browserKey(),senderConfigured:!!key()});
   if(req.method!=='POST')return fail(res,405,'Method Not Allowed');
