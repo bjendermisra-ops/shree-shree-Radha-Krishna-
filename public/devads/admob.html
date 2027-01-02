@@ -2,13 +2,17 @@
 <title>Mandir • AdMob controls</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f4ef;color:#1c3433;font:16px system-ui}main{max-width:620px;margin:auto;padding:26px 16px 40px}header{background:#103e38;color:#fff;border-radius:22px;padding:24px}b{font-size:12px;letter-spacing:2px;color:#f8d293}h1{margin:10px 0;font-size:30px;letter-spacing:-1px}p{line-height:1.55;margin:6px 0;font-size:14px}section{background:white;padding:18px;border:1px solid #e2e3dc;border-radius:18px;margin:16px 0}label{display:flex;justify-content:space-between;align-items:center;gap:9px;padding:12px 0;min-height:52px;font-weight:550;font-size:15px}label+label{border-top:1px solid #eef0ec}input,button,select{font:inherit;min-height:44px;border:1px solid #bbc9c1;border-radius:12px;padding:10px;background:white;color:inherit}input[type=password]{width:100%;margin-bottom:12px}input[type=checkbox]{accent-color:#176e5e;width:26px;min-height:26px;flex-shrink:0}select{max-width:54%}button{font-weight:650;cursor:pointer;flex:1}button.primary{background:#156253;color:white;border:none}button:disabled{opacity:.55}h2{font-size:18px;margin:0 0 8px}footer{display:flex;gap:10px}output{display:block;font-size:14px;padding:10px 4px;font-weight:600;color:#135948}output.bad{color:#a3301c}.bar{background:#f5f4ef;position:sticky;bottom:0;padding:5px 0 14px}small{color:#4d6561;line-height:1.5;display:block}#connect{width:100%}
-</style><main><header><b>MANDIR &nbsp; / &nbsp; ANDROID</b><h1>AdMob controls</h1><p>Manage the app’s ad placements. Changes apply to compatible builds after their next settings refresh.</p></header>
+#slots article{background:#f3f7f5;border-radius:14px;margin:14px 0;padding:12px}#slots input{width:100%;min-width:0}#slots label{display:grid;gap:5px;grid-template-columns:1fr}#slots select{max-width:100%}#slots code{display:block;overflow-wrap:anywhere;margin:10px 0;font-size:13px}#addSlot{width:100%;margin-top:14px}#slots button{color:#943d28}</style><main><header><b>MANDIR &nbsp; / &nbsp; ANDROID</b><h1>AdMob controls</h1><p>Manage the app’s ad placements. Changes apply to compatible builds after their next settings refresh.</p></header>
 <section id="login"><label for="token">Admin token</label><input type="password" autocomplete="off" id="token" placeholder="Enter your DevAds admin token"><button class="primary" id="connect">Open controls</button></section>
 <div id="panel" hidden><section><label>Enable ads<input id="enabled" type="checkbox"></label><small>Turn off to stop all formats after refresh. An ad already on screen can finish.</small></section>
 <section><h2>Launch &amp; home</h2><label>App Open on launch and eligible returns (v24+)<input id="open" type="checkbox"></label><label>30-minute ad-free offer<input id="home" type="checkbox"></label><small>App Open starts from the third launch. The reward requires an explicit choice and completion.</small></section>
 <section><h2>Media actions</h2><label>Ringtone<select id="ringtone"></select></label><label>Wallpaper<select id="wallpaper"></select></label><small>Rewarded offers 30 ad-free minutes. Interstitial runs only after a successful apply. Preview, cancel and permission prompts stay clear.</small>
 <label>v24+ · Successful applies per ad<select id="every24"></select></label><label>v24+ · Full-screen gap<select id="gap24"></select></label><label>v21–23 · Successful applies per ad<select id="every"></select></label><label>v21–23 · Full-screen gap<select id="gap"></select></label><small>Combined media count. Two interstitials maximum per rolling 24 hours. Automatic full-screen ads share this gap. v25 supports 30 seconds. v24 keeps a 2 minute minimum.</small></section>
 <section><h2>Adaptive banner</h2><label>All eligible screens<input id="banner" type="checkbox"></label><label>News<input id="news" type="checkbox"></label><label>Stickers<input id="stickers" type="checkbox"></label><label>Media gallery<input id="media" type="checkbox"></label><small>These three switches can exclude individual screens when banners are enabled.</small></section>
+<section><h2>Pages &amp; games · Android v27+</h2>
+<small>Use a button on a trusted app page. Enter its path relative to /iskcon-mob/ and its HTML button ID. Use interstitials only at a completed task or level break. Rewarded asks first and gives 30 minutes ad-free. Keep the 30-minute offer enabled for rewards. No automatic popups on page load.</small>
+<div id="slots"></div><button id="addSlot">+ Add placement</button>
+<small>Up to 64 placements. Interstitials share the media cooldown and daily limit. Changes take effect on refresh.</small></section>
 <footer><button id="reload">Reload</button><button id="logout">Lock</button></footer></div>
 <div class="bar"><output id="status" role="status"></output><footer id="savebar" hidden style="display:none"><button id="save" class="primary">Publish settings</button></footer></div></main>
 <script>
@@ -20,6 +24,18 @@ for(const n of [1,2,3,4,5,6])$('every24').add(new Option(n,n));
 for(const n of [0.5,1,2,3,5,10,15,20,30,60])$('gap24').add(new Option(n===0.5?'30 sec':n+' min',n));
 for(const n of [3,4,5,6])$('every').add(new Option(n,n));
 for(const n of [10,15,20,30,60])$('gap').add(new Option(n+' min',n));
+function addSlot(x={page:'',button:'',format:'interstitial'}){
+ const root=$('slots');if(root.children.length>=64)return statusText('64 placements maximum',true);
+ const row=document.createElement('article');
+ row.innerHTML='<label>Page path<input maxlength="120" placeholder="games/quiz.html"></label><label>Button ID<input maxlength="48" placeholder="levelDone"></label><label>Format<select><option value="interstitial">Interstitial</option><option value="reward">Rewarded</option><option value="off">Off</option></select></label><code></code><button>Remove</button>';
+ const [page,button,format]=row.querySelectorAll('input,select');
+ page.value=x.page;button.value=x.button;format.value=x.format;
+ function sample(){row.querySelector('code').textContent='<button type="button" id="'+(button.value||'levelDone')+'">'+(format.value==='reward'?'Watch ad for 30 minutes ad-free':'Finish level')+'</button>'}
+ row.oninput=sample;sample();row.querySelector('button').onclick=()=>{row.remove();statusText('Unsaved changes')};
+ row.read=()=>({page:page.value.trim(),button:button.value.trim(),format:format.value});
+ root.appendChild(row);
+}
+$('addSlot').onclick=()=>addSlot();
 function statusText(t,b=false){$('status').textContent=t;$('status').className=b?'bad':''}
 function show(on){$('panel').hidden=!on;$('login').hidden=on;$('savebar').hidden=!on;$('savebar').style.display=on?'flex':'none'}
 async function run(save=false){
@@ -27,18 +43,20 @@ async function run(save=false){
  if(!token){token=$('token').value.trim();$('token').value=''}
  if(!token)return statusText('Enter your token.',true);
  const next={...data};
- if(save)for(const k of Object.keys(next)){const field=$(k);if(field)next[k]=field.type==='checkbox'?field.checked:field.valueAsNumber||(['gap','every','gap24','every24'].includes(k)?Number(field.value):field.value)}
+ if(save&&data.slots)next.slots=Array.from($('slots').children,r=>r.read());
+ if(save)for(const k of Object.keys(next)){if(k==="slots")continue;const field=$(k);if(field)next[k]=field.type==='checkbox'?field.checked:field.valueAsNumber||(['gap','every','gap24','every24'].includes(k)?Number(field.value):field.value)}
  busy=true;document.querySelectorAll('button,input,select').forEach(e=>e.disabled=true);statusText(save?'Publishing…':'Loading…');
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),15000);
  try{
  const r=await fetch(api,{method:save?'PUT':'GET',cache:'no-store',signal:ctl.signal,headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:save?JSON.stringify(next):undefined});
  const x=await r.json();if(r.status===401){show(false);token=''}
  if(!r.ok||x.schema!==1||typeof x.enabled!=='boolean')throw Error(x.error||'Check the API deployment.');
- data=x;for(const [k,v] of Object.entries(x)){const f=$(k);if(f){if(f.type==='checkbox')f.checked=v;else f.value=v}}
+ data=x;$('slots').textContent='';(x.slots||[]).forEach(addSlot);for(const [k,v] of Object.entries(x)){if(k==="slots")continue;const f=$(k);if(f){if(f.type==='checkbox')f.checked=v;else f.value=v}}
  show(true);statusText((save?'Published':'Loaded')+' · Revision '+x.revision+' · Ads '+(x.enabled?'on':'off'));
  }catch(e){if($('panel').hidden)token='';statusText(e.message,true)}
  finally{clearTimeout(timer);busy=false;document.querySelectorAll('button,input,select').forEach(e=>e.disabled=false)}
 }
-$('connect').onclick=$('reload').onclick=()=>run();$('save').onclick=()=>run(true);$('token').onkeydown=e=>{if(e.key==='Enter')run()};$('panel').onchange=()=>statusText('Unsaved changes');$('logout').onclick=()=>{token='';data=null;show(false);statusText('Locked')};
+$('connect').onclick=$('reload').onclick=()=>run();$('save').onclick=()=>run(true);$('token').onkeydown=e=>{if(e.key==='Enter')run()};$('panel').onchange=()=>statusText('Unsaved changes');$('logout').onclick=()=>{token='';data=null;$('slots').textContent='';show(false);statusText('Locked')};
 </script></html>
+
 
