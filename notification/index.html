@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="hi">
 <head>
+<meta name="referrer" content="no-referrer">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Notification Command Center - Sri Sri Radha Krishna Chandra</title>
@@ -310,8 +311,11 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
   <span class="status-chip"><i></i> <span data-i="serverOn"></span></span>
 </header>
 
-<div class="wrap" id="accessBox"><section class="panel"><strong id="accessMsg" role="status">Checking access…</strong> <button id="lockPanel" hidden style="padding:8px 14px;border-radius:12px;cursor:pointer" type="button">Lock</button></section></div>
-<main class="wrap" id="privatePanel" style="display:none">
+<div class="wrap" id="accessBox"><section class="panel"><strong id="accessMsg" role="status">Checking access…</strong> <button id="lockPanel" hidden style="padding:8px 14px;border-radius:12px;cursor:pointer" type="button">Sign out</button>
+<details id="connectPhone" hidden style="margin-top:10px"><summary style="cursor:pointer">Connect phone · फ़ोन जोड़ें</summary>
+<form id="phoneForm" style="margin-top:10px"><input id="inviteCode" type="password" aria-label="Setup code" autocomplete="off" placeholder="Setup code" required maxlength="160" style="padding:10px;border-radius:10px;width:100%">
+<button type="submit" class="send">Connect</button></form></details></section></div>
+<main class="wrap" id="composer">
 
   <!-- ================= FORM ================= -->
   <section class="panel">
@@ -415,27 +419,42 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
     async function access(op, token) {
       return fetch('/api/send-push',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','x-mandir-panel':'1'},body:JSON.stringify({op,token})});
     }
-    async function unlock(){
-      const secret=location.hash.match(/^#pair=([a-f0-9]{64})$/);
-      const msg=document.getElementById('accessMsg');
-      if(secret)history.replaceState(null,'',location.pathname);
+    const msg=document.getElementById('accessMsg'), connect=document.getElementById('connectPhone'), signOut=document.getElementById('lockPanel');
+    let attempt=0;
+    async function unlock(token){
+      const id=++attempt;
+      panelReady=false;
+      msg.textContent='Connecting…';
       try{
-        if(secret)await access('pair',secret[1]);
+        if(token){
+          const paired=await access('pair',token);
+          if(id!==attempt)return;
+          if(!paired.ok){connect.hidden=false;msg.textContent='Setup link expired or invalid · नया लिंक खोलें';return}
+        }
         const res=await access('session');
-        if(!res.ok){msg.textContent='Locked · अपनी private file से खोलें';return}
         const state=await res.json();
-        document.getElementById('lockPanel').hidden=false;
-        panelReady=state.success&&state.configured;
-        msg.textContent=panelReady?'Private access active':'Firebase sender setup pending · भेजना अभी बंद है';
-        document.getElementById('privatePanel').style.display='';
-      }catch(e){msg.textContent='Connection unavailable. Reload to retry.'}
+        if(id!==attempt)return;
+        signOut.hidden=!res.ok;
+        connect.hidden=res.ok;
+        panelReady=!!(res.ok&&state.success&&state.configured);
+        msg.textContent=panelReady?'✓ Ready to send · भेजने के लिए तैयार':res.status===401?'Draft mode · भेजने के लिए इस फ़ोन पर सेटअप लिंक खोलें':'Sender unavailable · Reload to retry';
+      }catch(e){if(id===attempt)msg.textContent='Connection unavailable. Reload to retry.'}
     }
-    document.getElementById('lockPanel').onclick=async()=>{
-        panelReady=false;document.getElementById('privatePanel').style.display='none';
-        try{if((await access('lock')).ok){location.reload();return}}catch(e){}
-        document.getElementById('accessMsg').textContent='Lock failed. Check connection and retry.';
+    const setup=location.hash.match(/^#pair=([a-f0-9]{32}|[a-f0-9]{64})$/);
+    if(setup)history.replaceState(null,'',location.pathname);
+    document.getElementById('phoneForm').onsubmit=e=>{
+      e.preventDefault();
+      const input=document.getElementById('inviteCode');
+      const code=input.value.trim().split('#pair=').pop();
+      input.value='';
+      unlock(code);
     };
-    unlock();
+    signOut.onclick=async()=>{
+        ++attempt;panelReady=false;
+        try{if((await access('lock')).ok){location.reload();return}}catch(e){}
+        msg.textContent='Sign out failed. Check connection and retry.';
+    };
+    unlock(setup?.[1]);
     // ================= भाषाएँ / Languages =================
     const I18N = {
         hi: {
@@ -714,7 +733,7 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
 
     // ================= भेजना (हमेशा सभी भक्तों को) =================
     async function handleSendPush(e) {
-        if(!panelReady){e.preventDefault();alert("Private access or Firebase setup required");return;}
+        if(!panelReady){e.preventDefault();if(!connect.hidden)connect.open=true;msg.scrollIntoView({block:'center'});return;}
         e.preventDefault();
 
         const btn = document.getElementById('submitBtn');
@@ -748,6 +767,7 @@ input::placeholder,textarea::placeholder{color:#8a6a86;font-weight:500}
             const data = await response.json();
             diagTimestamp.innerText = new Date().toLocaleTimeString();
 
+            if(response.status===401){panelReady=false;connect.hidden=false;signOut.hidden=true;msg.textContent='Session expired · फ़ोन दोबारा जोड़ें';}
             if (response.ok && data.success) {
                 diagConsole.classList.add('ok');
                 diagStatusHead.innerText = t('okHead');
