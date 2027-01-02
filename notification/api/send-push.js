@@ -6,7 +6,31 @@ const DB = 'https://radha-krishna-chandra-default-rtdb.asia-southeast1.firebased
 const ROOT = 'notification_delivery_v31';
 const RETENTION = 7 * 86400000;
 const MAX_DATA_BYTES = 1900; // topic messages have a smaller payload budget
-const key = () => process.env.RADHA_FCM_PRIVATE_KEY?.replace(/\\n/g, '\n');
+// Accept a Firebase download directly in the production secret or a PEM.
+function key(){
+  const raw=process.env.RADHA_FCM_PRIVATE_KEY?.trim();
+  if(!raw)return '';
+  try{
+    if(!raw.startsWith('{'))return raw.replace(/\\n/g,'\n');
+    const account=JSON.parse(raw);
+    if(account.type!=='service_account'||account.project_id!==PROJECT_ID||
+       account.client_email!==CLIENT_EMAIL||typeof account.private_key!=='string')return '';
+    return account.private_key;
+  }catch{return '';}
+}
+
+async function validateSender(){
+  if(!key())return false;
+  try{
+    const access=await accessToken('https://www.googleapis.com/auth/firebase.messaging');
+    const response=await fetch('https://fcm.googleapis.com/v1/projects/'+PROJECT_ID+'/messages:send',{
+      method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},
+      body:JSON.stringify({validate_only:true,message:{topic:'mandir_setup_validation',data:{check:'1'}}}),
+      signal:AbortSignal.timeout(6000)
+    });
+    return response.ok;
+  }catch{return false;}
+}
 const digest = value => crypto.createHash('sha256').update(value).digest();
 const equal = (a,b) => typeof a === 'string' && typeof b === 'string' && crypto.timingSafeEqual(digest(a),digest(b));
 const browserKey=()=>process.env.MANDIR_PANEL_DIGEST||'';
@@ -151,7 +175,7 @@ async function prune(auth){
 }
 async function handler(req,res) {
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Robots-Tag','noindex, nofollow');
-  if(req.method==='GET'&&req.query?.op==='panel-status')return res.status(200).json({panel:!!browserKey(),senderConfigured:!!key()});
+  if(req.method==='GET'&&req.query?.op==='panel-status')return res.status(200).json({sessionValidation:true,panel:!!browserKey(),senderConfigured:!!key()});
   if(req.method!=='POST')return fail(res,405,'Method Not Allowed');
   const input=req.body||{};
   if(['pair','session','lock'].includes(input.op)){
@@ -165,7 +189,7 @@ async function handler(req,res) {
       const expires=String(Date.now()+2592000000);
       res.setHeader('Set-Cookie','__Host-mandirPush='+expires+'.'+signExpiry(expires)+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000');
     }else if(!session(req))return fail(res,401,'Private link required');
-    return res.status(200).json({success:true,configured:!!key()});
+    return res.status(200).json({success:true,configured:input.op==='session'?await validateSender():!!key()});
   }
   if(!key()||(!process.env.FCM_ADMIN_KEY&&!browserKey()))return fail(res,503,'Notification service is not configured');
   if(input.op==='receipt')return recordReceipt(input,res);
