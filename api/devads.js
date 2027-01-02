@@ -26,9 +26,9 @@ if(valid.size)await d.collection('events').bulkWrite([...valid.values()].map(e=>
 // Isolated AdMob routing for Android builds that opt into schema 1.
 const initialAds = {schema:1,revision:0,enabled:true,open:true,banner:true,home:true,
   ringtone:'reward',wallpaper:'reward',news:true,stickers:true,media:true,gap:10,every:3};
-const timing24={every24:1,gap24:2};
+const timing24={every24:1,gap24:0.5};
 function validateTiming(x){
-  return [1,2,3,4,5,6].includes(x.every24)&&[2,3,5,10,15,20,30,60].includes(x.gap24);
+  return [1,2,3,4,5,6].includes(x.every24)&&[0.5,1,2,3,5,10,15,20,30,60].includes(x.gap24);
 }
 function validAds(x){
   return x && Object.keys(x).length===Object.keys(initialAds).length &&
@@ -46,7 +46,7 @@ async function mandirControl(req,res,d){
     const record=await c.findOne({_id});const x=record?.settings??initialAds;
     if(!validAds(x))return res.status(503).json({error:'Invalid configuration'});
     if(!admin)res.setHeader('Cache-Control','public, max-age=15, s-maxage=60');
-    return res.status(200).json(admin||req.query.v==='24'?{...x,...(validateTiming(record?.timing||{})?record.timing:timing24)}:x);
+    return res.status(200).json(admin||['24','25'].includes(req.query.v)?{...x,...(validateTiming(record?.timing||{})?record.timing:timing24)}:x);
   }
   if(!admin||req.method!=='PUT')return res.status(405).json({error:'Method not allowed'});
   if(!/^application\/json\b/i.test(req.headers['content-type']||''))return res.status(415).json({error:'JSON required'});
